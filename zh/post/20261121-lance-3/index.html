@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh"
+  dir="ltr">
+
+<head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+
+
+
+
+
+<link rel="icon" type="image/ico" href="http://localhost:1313//favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="http://localhost:1313//favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="http://localhost:1313//favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="http://localhost:1313//android-chrome-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="http://localhost:1313//apple-touch-icon.png">
+
+<meta name="description" content="拆解Lance自适应的页内文件布局"/>
+
+
+
+<title>
+    
+    理解Lance（三）页内文件布局 | codedump notes
+    
+</title>
+
+<link rel="canonical" href="http://localhost:1313/zh/post/20261121-lance-3/"/>
+
+
+
+<meta property="og:url" content="http://localhost:1313/zh/post/20261121-lance-3/">
+  <meta property="og:site_name" content="codedump notes">
+  <meta property="og:title" content="理解Lance（三）页内文件布局">
+  <meta property="og:description" content="拆解Lance自适应的页内文件布局">
+  <meta property="og:locale" content="zh">
+  <meta property="og:type" content="article">
+    <meta property="article:section" content="post">
+    <meta property="article:published_time" content="2026-11-28T20:01:20+08:00">
+    <meta property="article:modified_time" content="2026-11-28T20:01:20+08:00">
+    <meta property="article:tag" content="存储">
+    <meta property="article:tag" content="存储引擎">
+    <meta property="article:tag" content="Lance">
+    <meta property="article:tag" content="列式存储">
+    <meta property="article:tag" content="对象存储">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<link rel="stylesheet" href="/assets/combined.min.bfe03a57305777717a7c43019b203e7a31958d3330cad69269064b58742f0e16.css" media="all">
+
+
+
+
+
+</head>
+
+
+
+
+
+
+
+<body class="typo">
+
+  <div class="content">
+    <header>
+      
+
+<div class="header">
+
+    
+
+    <h1 class="header-title">
+        <a href="http://localhost:1313/">codedump notes</a>
+    </h1>
+
+    <div class="flex">
+        
+
+        
+        
+      
+        <p class="small ">
+            <a href="/" >
+                Home
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-en" >
+                Distributed-System-Illustrated
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/zh" >
+                中文
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-cn" >
+                图解分布式系统原理
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/en/page/about-en/" >
+                About
+            </a>
+        </p>
+        
+        
+    </div>
+
+    
+
+</div>
+
+    </header>
+
+    <main class="main">
+      
+
+
+
+
+<div class="breadcrumbs"><a href="/zh/">Home</a><span class="breadcrumbs-separator">/</span><a href="/zh/post/">Posts</a><span class="breadcrumbs-separator">/</span>
+        <a href="/zh/post/20261121-lance-3/">理解Lance（三）页内文件布局</a></div>
+
+
+<div >
+
+  <div class="single-intro-container">
+
+    
+
+    <h1 class="single-title">理解Lance（三）页内文件布局</h1>
+    
+
+    
+
+    <p class="single-readtime">
+      
+      
+      
+      <time datetime="2026-11-28T20:01:20&#43;08:00">2026年11月28日</time>
+      
+
+      
+    </p>
+
+  </div>
+
+  
+
+  
+  
+
+  <div class="single-tags">
+    
+    <span>
+      <a href="http://localhost:1313/zh/tags/%E5%AD%98%E5%82%A8/">#存储</a>
+    </span>
+    
+    
+    <span>
+      <a href="http://localhost:1313/zh/tags/%E5%AD%98%E5%82%A8%E5%BC%95%E6%93%8E/">#存储引擎</a>
+    </span>
+    
+    
+    <span>
+      <a href="http://localhost:1313/zh/tags/lance/">#Lance</a>
+    </span>
+    
+    
+    <span>
+      <a href="http://localhost:1313/zh/tags/%E5%88%97%E5%BC%8F%E5%AD%98%E5%82%A8/">#列式存储</a>
+    </span>
+    
+    
+    <span>
+      <a href="http://localhost:1313/zh/tags/%E5%AF%B9%E8%B1%A1%E5%AD%98%E5%82%A8/">#对象存储</a>
+    </span>
+    
+    
+  </div>
+
+  
+  
+
+  
+
+  
+  <aside class="toc">
+    <p><strong>Table of contents</strong></p>
+    <nav id="TableOfContents">
+  <ul>
+    <li><a href="#概述">概述</a></li>
+    <li><a href="#miniblock">Miniblock</a>
+      <ul>
+        <li><a href="#metadata索引表">Metadata索引表</a></li>
+        <li><a href="#数据区">数据区</a></li>
+      </ul>
+    </li>
+    <li><a href="#例子">例子</a></li>
+    <li><a href="#fullzip">Fullzip</a></li>
+  </ul>
+</nav>
+  </aside>
+  
+
+  
+
+  <div class="single-content">
+    <h2 class="heading" id="概述">
+  概述
+  <a class="anchor" href="#%e6%a6%82%e8%bf%b0">#</a>
+</h2>
+<p>我们在上一篇文章已经详细了解了Lance数据文件的设计，其中还未对一页数据的布局进行解释。在Lance中，一个页 = 一组 buffer + 一段 PageLayout 描述。buffer 只是字节，布局告诉读端<strong>这堆 buffer 怎么解释</strong>。</p>
+<p>回顾一下，<code>ColumnMetadata</code>用于存放列的元数据，其中的<code>pages</code>存放列的每页数据的元信息：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">ColumnMetadata
+</span></span><span class="line"><span class="cl">└─ pages: [
+</span></span><span class="line"><span class="cl">     Page {
+</span></span><span class="line"><span class="cl">       buffer_offsets: [u64, u64, ...]   ← 每个 buffer 的绝对文件偏移
+</span></span><span class="line"><span class="cl">       buffer_sizes:   [u64, u64, ...]   ← 每个 buffer 的长度
+</span></span><span class="line"><span class="cl">       length:         u64              ← 本页顶层行数
+</span></span><span class="line"><span class="cl">       encoding:       PageLayout       ← ★ 页内布局
+</span></span><span class="line"><span class="cl">       priority:       u64              ← 本页首行行号
+</span></span><span class="line"><span class="cl">     }
+</span></span><span class="line"><span class="cl">   ]
+</span></span></code></pre></div><p>可以看到，buffer 的数量和含义不是固定的，完全由 encoding 决定。所以「页内布局」这件事，本质上就是回答两个问题：</p>
+<ol>
+<li>这一页有几个 buffer？</li>
+<li>第 i 个 buffer 是什么？</li>
+</ol>
+<p>这里的<code>PageLayout</code>是一个<code>oneof</code>，有以下五种类型：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-proto" data-lang="proto"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">PageLayout</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">oneof</span> <span class="n">layout</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">MiniBlockLayout</span> <span class="n">mini_block_layout</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">ConstantLayout</span>  <span class="n">constant_layout</span>   <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">FullZipLayout</span>   <span class="n">full_zip_layout</span>   <span class="o">=</span> <span class="mi">3</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">BlobLayout</span>      <span class="n">blob_layout</span>       <span class="o">=</span> <span class="mi">4</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">SparseLayout</span>    <span class="n">sparse_layout</span>     <span class="o">=</span> <span class="mi">5</span><span class="p">;</span>   <span class="c1">// 2.3+
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>在上一节讲解Parquet文件结构时，提出它的弊端是将同属一个row group的多列数据强行绑定了一个数量的行。考虑一个row group中如果存在两列数据，其中：一列数据是int32这样的定宽窄数据，一列数据是string这样的可能很长的宽数据。row group的设计强行将这两类数据对齐为同一数量的行，由于页面大小固定，所以行数被同属一个row group中的最宽的那一列绑定。这会有以下的问题：</p>
+<ul>
+<li>row group 小 → 行数少，窄列整个 chunk 只有几十 KB 甚至几 KB，再切页就是 runt page；</li>
+<li>row group 大 → 想给窄列攒出足够字节，行数就得放大，而宽列的 chunk 按倍数膨胀，写侧要为整组缓冲。</li>
+</ul>
+<p>Lance的设计中，除了去掉row group的设计以外，还为不同类型的列设计了可以自适应的页内布局结构。具体而言：</p>
+<ul>
+<li>值是常量 or 全 null：Constant</li>
+<li>最大单值长度 &lt; 256 字节：Miniblock</li>
+<li>否则（大值）：FullZip</li>
+<li>超大二进制（写在外置区）：Blob（内层再套一层 Layout）</li>
+<li>2.3+ 且结构预算吃紧：Sparse（可显式请求）</li>
+</ul>
+<h2 class="heading" id="miniblock">
+  Miniblock
+  <a class="anchor" href="#miniblock">#</a>
+</h2>
+<p>Miniblock的页面结构大体为：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Page（逻辑容器，本身不对应一段连续字节）
+</span></span><span class="line"><span class="cl">├─ Buffer 0：chunk metadata（纯索引，每个 chunk 2 或 4 字节）
+</span></span><span class="line"><span class="cl">├─ Buffer 1：chunk data 数据区（所有 chunk 首尾相接的一段扁平字节）
+</span></span><span class="line"><span class="cl">│   ├─ chunk 0（mini-block，独立压缩/解码单元）
+</span></span><span class="line"><span class="cl">│   │   ├─ header（num_levels，可选 rep/def 的 size，各值 buffer 的 size）
+</span></span><span class="line"><span class="cl">│   │   ├─ rep buffer          可选，num_levels &gt; 0 时才有
+</span></span><span class="line"><span class="cl">│   │   ├─ def buffer          可选
+</span></span><span class="line"><span class="cl">│   │   └─ 值 buffer 0..N      num_buffers 个，不含 rep/def
+</span></span><span class="line"><span class="cl">│   ├─ chunk 1
+</span></span><span class="line"><span class="cl">│   └─ ...
+</span></span><span class="line"><span class="cl">├─ Buffer 2：dictionary         可选
+</span></span><span class="line"><span class="cl">└─ Buffer 2 或 3：repetition index  可选，恒为最后一个 buffer
+</span></span></code></pre></div><h3 class="heading" id="metadata索引表">
+  Metadata索引表
+  <a class="anchor" href="#metadata%e7%b4%a2%e5%bc%95%e8%a1%a8">#</a>
+</h3>
+<p>索引表固定放在Miniblock页面的buffer 0。</p>
+<p>页 buffer 0（metadata）</p>
+<pre tabindex="0"><code>┌──────────────┬──────────────┬─────┬──────────────┐
+│ word[0]      │ word[1]      │ ... │ word[N-1]    │
+│ 2B 或 4B，LE │              │     │              │
+└──────────────┴──────────────┴─────┴──────────────┘
+   chunk 0        chunk 1             chunk N-1
+</code></pre><ul>
+<li>每个 chunk 对应一个定长字，字与字紧密排列，没有间隔。</li>
+<li>每个字的宽度：v2.1 为 2 字节，v2.2/v2.3 为 4 字节。</li>
+<li>chunk 数 N = Page.buffer_sizes[0] / word_size，不额外存储数量。</li>
+<li>该 buffer 内部不包含 padding，buffer_sizes[0] 就是 N × word_size。</li>
+</ul>
+<p>上面结构中，每个字存储一个chunk的信息，buffer 0 中每个 chunk 占一个定长字，小端存储，结构如下：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance 2.1（u16，2 字节）
+</span></span><span class="line"><span class="cl"> bit 15                                    4   3              0
+</span></span><span class="line"><span class="cl">     ┌──────────────────────────────────────┬─────────────────┐
+</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1  (12 bit)   │ log2(num_values)│
+</span></span><span class="line"><span class="cl">     └──────────────────────────────────────┴─────────────────┘
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">Lance 2.2+（u32，4 字节）
+</span></span><span class="line"><span class="cl"> bit 31                                       4   3              0
+</span></span><span class="line"><span class="cl">     ┌─────────────────────────────────────────┬─────────────────┐
+</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1     (28 bit)   │ log2(num_values)│
+</span></span><span class="line"><span class="cl">     └─────────────────────────────────────────┴─────────────────┘
+</span></span></code></pre></div><p>解析公式：</p>
+<pre tabindex="0"><code>chunk_bytes = ((word &gt;&gt; 4) + 1) * 8
+log         =  word &amp; 0x0F
+</code></pre><ul>
+<li>chunk_bytes 是整个 chunk 的字节数，包含头部、padding 以及 rep/def/value 载荷。</li>
+<li>因为每段都 8B 对齐，所以这里用“8B 字数 - 1”来存储；减 1 是为了让 12 bit 能表示 32 KiB（4096 个 8B 字）。</li>
+<li>log 是 log2(num_values)；非末块中，值数就是 1 &laquo; log；末块的 log 为 0，值数由 num_items - 前面各块之和 推出来。</li>
+</ul>
+<p>公式：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">word = ((chunk_bytes / 8 - 1) &lt;&lt; 4) | log2(num_values)
+</span></span></code></pre></div><p>metadata 中不存储偏移量，读取端通过前缀和即时计算来定位某条数据在哪个chunk：</p>
+<pre tabindex="0"><code class="language-chunk_start[0]" data-lang="chunk_start[0]">chunk_start[0] = 0
+chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
+</code></pre><p>因此，定位某个 chunk 的时间复杂度为 O(1)（已知 k）或 O(N)（顺序求和）；这完全依靠 buffer 0 完成，不需要读取 buffer 1。</p>
+<h3 class="heading" id="数据区">
+  数据区
+  <a class="anchor" href="#%e6%95%b0%e6%8d%ae%e5%8c%ba">#</a>
+</h3>
+<p>以下是数据区chunk的全景布局：</p>
+<pre tabindex="0"><code>chunk 起点（8B 对齐）
+│
+├──────────── 头部区（定长字段）───────────────────┤
+│  u16 num_levels                                  │
+│  u16 rep_size            [可选]                  │
+│  u16 def_size            [可选]                  │
+│  u16/u32 value_size[0..N-1]                      │
+├──────────── padding → 8B ────────────────────────┤
+│                                                  │
+├──────────── 载荷区（真实字节）───────────────────┤
+│  rep buffer              [正好 rep_size 字节]     │
+│  padding → 8B                                    │
+│  def buffer              [正好 def_size 字节]     │
+│  padding → 8B                                    │
+│  value buffer 0          [正好 value_size[0] 字节]│
+│  padding → 8B                                    │
+│  value buffer 1          [正好 value_size[1] 字节]│
+│  padding → 8B                                    │
+│  ...                                             │
+└──────────────────────────────────────────────────┘
+</code></pre><p>以下来分别阐述每部分的结构：</p>
+<table>
+  <thead>
+      <tr>
+          <th>字段</th>
+          <th>宽度</th>
+          <th>何时存在</th>
+          <th>含义</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td><code>num_levels</code></td>
+          <td>u16，恒存在</td>
+          <td>总是</td>
+          <td>本块的 <strong>item 数</strong>（不是 buffer 数，也不是“层数”）</td>
+      </tr>
+      <tr>
+          <td><code>rep_size</code></td>
+          <td>u16</td>
+          <td><code>layout.rep_compression</code> 存在</td>
+          <td>rep buffer 的压缩后字节数</td>
+      </tr>
+      <tr>
+          <td><code>def_size</code></td>
+          <td>u16</td>
+          <td><code>layout.def_compression</code> 存在</td>
+          <td>def buffer 的压缩后字节数</td>
+      </tr>
+      <tr>
+          <td><code>value_size[i]</code></td>
+          <td>u16 / u32</td>
+          <td>总是，共 <code>layout.num_buffers</code> 个</td>
+          <td>第 i 个 value buffer 的字节数</td>
+      </tr>
+  </tbody>
+</table>
+<p>注意：</p>
+<ul>
+<li><code>num_levels = 0</code> 表示没有 rep/def；</li>
+<li><code>num_levels</code> 是 <strong>item 数</strong>：无嵌套时 item = 行，有 list 时 item ≠ 行；</li>
+<li><code>rep_size</code> / <code>def_size</code> <strong>永远是 u16</strong>，即使 v2.2 用了 u32 的 value size；</li>
+<li><code>num_buffers</code> <strong>不写在块里</strong>，来自 <code>MiniBlockLayout</code>。</li>
+</ul>
+<h2 class="heading" id="例子">
+  例子
+  <a class="anchor" href="#%e4%be%8b%e5%ad%90">#</a>
+</h2>
+<p>假设某一列有一页，页里有 2524 个 int32，被切成 3 块。它在文件里的实际形态是这样：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">文件字节
+</span></span><span class="line"><span class="cl">        │
+</span></span><span class="line"><span class="cl">65536 ──┼──┐
+</span></span><span class="line"><span class="cl">        │  │ buffer 0（6 字节）
+</span></span><span class="line"><span class="cl">        │  │ ┌────────┬────────┬────────┐
+</span></span><span class="line"><span class="cl">        │  │ │ u16    │ u16    │ u16    │
+</span></span><span class="line"><span class="cl">        │  │ │ 0x200A │ 0x200A │ 0x0EE0 │
+</span></span><span class="line"><span class="cl">        │  │ └────────┴────────┴────────┘
+</span></span><span class="line"><span class="cl">65542 ──┼──┘
+</span></span><span class="line"><span class="cl">        │      ← 这里空了 58 字节（对齐填充，不属于任何 buffer）
+</span></span><span class="line"><span class="cl">65600 ──┼──┐
+</span></span><span class="line"><span class="cl">        │  │ buffer 1（10120 字节）
+</span></span><span class="line"><span class="cl">        │  │
+</span></span><span class="line"><span class="cl">        │  │ ┌──────────────────────────────┐
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 0   [65600, 69704)     │  4104 B
+</span></span><span class="line"><span class="cl">        │  │ ├──────────────────────────────┤
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 1   [69704, 73808)     │  4104 B
+</span></span><span class="line"><span class="cl">        │  │ ├──────────────────────────────┤
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 2   [73808, 75720)     │  1912 B
+</span></span><span class="line"><span class="cl">        │  │ └──────────────────────────────┘
+</span></span><span class="line"><span class="cl">75720 ──┼──┘
+</span></span><span class="line"><span class="cl">        │
+</span></span></code></pre></div><p>假如要读第 1500 个值（页内相对位置），流程如下：</p>
+<ol>
+<li>查 buffer 0（已在内存）</li>
+</ol>
+<pre tabindex="0"><code>   0x200A → chunk0 有 1024 个值
+   0x200A → chunk1 有 1024 个值
+   累计 2048 &gt; 1500，所以目标在 chunk 1
+</code></pre><ol start="2">
+<li>算 chunk 1 的文件偏移：65600 + 4104 = 69704</li>
+<li>读文件 [69704, 73808) ，这是整个流程唯一一次磁盘 I/O</li>
+<li>解 chunk 1 的 header，得到值 buffer 起点在8 字节 header+padding 之后</li>
+<li>解压值 buffer，取第 (1500 - 1024) = 476 个值。</li>
+</ol>
+<p>可以看到，三层各自的职责一目了然：</p>
+<ul>
+<li>buffer 0：存放metadata，告诉你&quot;去哪个 chunk&quot;</li>
+<li>buffer 1：承载所有 chunk 的字节</li>
+<li>chunk：告诉你&quot;怎么解这 4KB&quot;</li>
+</ul>
+<p>需要说明的是，为了简化描述，这里省略了存在rep\dep index情况的说明，这部分将在下一篇文章中描述。</p>
+<h2 class="heading" id="fullzip">
+  Fullzip
+  <a class="anchor" href="#fullzip">#</a>
+</h2>
+
+    
+    
+    <script src="https://giscus.app/client.js"
+        data-repo="lichuang/lichuang.github.io"
+        data-repo-id="MDEwOlJlcG9zaXRvcnkxNDk2MzEzMjU="
+        data-category=""
+        data-category-id="DIC_kwDOCOsxXc4Crotc"
+        data-mapping="pathname"
+        data-strict="0"
+        data-reactions-enabled="1"
+        data-emit-metadata="0"
+        data-input-position="top"
+        data-theme="light"
+        data-lang="en"
+        data-loading="lazy"
+        crossorigin="anonymous"
+        async>
+</script>
+
+    
+    
+  </div>
+
+  
+
+  
+
+  
+
+
+  
+
+  
+
+  
+
+</div>
+
+
+    </main>
+  </div>
+
+  <aside class="book-promo" aria-label="Book promotion">
+  
+  <h2>我的书</h2>
+  <a href="https://xiaobot.net/p/DSI" target="_blank" rel="noopener noreferrer">
+    <img src="/media/dist-system-en/book-cover.png"
+         srcset="/media/dist-system-en/book-cover.png 1x, /media/dist-system-en/book-cover-2x.png 2x"
+         alt="《图解分布式系统原理》书籍封面，作者 Lichuang，一本图解分布式系统的技术书"
+         width="320"
+         height="414"
+         loading="lazy"
+         decoding="async">
+  </a>
+  <p>我的书
+    <a href="https://xiaobot.net/p/DSI" target="_blank" rel="noopener noreferrer">
+      《图解分布式系统原理》
+    </a>
+    通过清晰的图解讲解分布式系统——从时钟、CAP 到 Paxos、Raft 和分布式事务。
+  </p>
+  <p>在线版可<a href="https://www.codedump.info/dist-system-cn">免费阅读</a>。</p>
+  
+</aside>
+
+
+  <footer>
+    <div class="footer-social-icons">
+
+    <a href="https://github.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Github">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>GitHub</title><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+    </a>
+    <a href="https://x.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Twitter">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Twitter</title><path d="m 20.808145,8.2320672 c 0.0097,0.2043875 0.0097,0.418508 0.0097,0.632628 0,6.2873468 -4.788505,13.5285018 -13.5285014,13.5285018 v 0 c -2.5791818,0 -5.1096931,-0.759154 -7.28982572375,-2.141201 0.37957667375,0.04867 0.75915336375,0.06813 1.12899732375,0.06813 2.1412017,0 4.224007,-0.720223 5.9077703,-2.043875 -2.0341418,0 -3.8152323,-1.362583 -4.4381274,-3.30913 0.7104897,0.136259 1.4501775,0.10706 2.1412018,-0.08759 -2.209331,-0.447712 -3.80549947,-2.384527 -3.80549947,-4.632788 v -0.0584 C 1.5957264,10.558191 2.3354143,10.782044 3.0945676,10.811242 1.206417,8.1542054 0.63218569,4.971601 2.4035435,2.4800207 c 2.4039856,2.9684842 5.9661667,4.7787731 9.7911305,4.9734277 -0.379576,-1.654565 0.136259,-3.3869919 1.372317,-4.5451873 1.927081,-1.8102888 4.953962,-1.7226943 6.754518,0.2043873 1.0706,-0.2141202 2.092538,-0.6131622 3.036613,-1.1581954 -0.360111,1.1095318 -1.109532,2.0536071 -2.102271,2.6570367 0.953808,-0.1167928 1.868685,-0.369844 2.744631,-0.7786188 -0.64236,0.9635408 -1.450177,1.8005561 -2.38452,2.4818475 z"/></svg>
+    </a>
+    <a href="https://www.douban.com/people/Lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Douban">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Douban</title><path d="M.51 3.06h22.98V.755H.51V3.06Zm20.976 2.537v9.608h-2.137l-1.669 5.76H24v2.28H0v-2.28h6.32l-1.67-5.76H2.515V5.597h18.972Zm-5.066 9.608H7.58l1.67 5.76h5.501l1.67-5.76ZM18.367 7.9H5.634v5.025h12.733V7.9Z"/></svg>
+    </a>
+    <a href="https://t.me/codedump_notes" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Telegram">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Telegram</title><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+    </a>
+
+
+
+
+
+
+
+<div class="text-center">
+    <p class="text-sm text-tertiary-text"> @2018 codedump <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener noreferrer" target="_blank">CC BY-SA</a>Powered by<a href="https://gohugo.io/">Hugo</a>and<a href="https://github.com/tomfran/typo">typo</a>
+
+</div>
+
+</div>
+
+  </footer>
+
+  
+  <link rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.css">
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js"></script>
+
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body);"></script>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false }
+      ]
+    });
+  });
+</script>
+  
+
+</body>
+
+<script src="/js/theme-switch.js"></script>
+<script defer src="/js/copy-code.js"></script>
+</html>

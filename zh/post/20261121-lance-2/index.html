@@ -22,7 +22,7 @@
 
 <title>
     
-    理解Lance（二）数据文件布局格式 | codedump notes
+    理解Lance（二）数据文件格式 | codedump notes
     
 </title>
 
@@ -32,7 +32,7 @@
 
 <meta property="og:url" content="http://localhost:1313/zh/post/20261121-lance-2/">
   <meta property="og:site_name" content="codedump notes">
-  <meta property="og:title" content="理解Lance（二）数据文件布局格式">
+  <meta property="og:title" content="理解Lance（二）数据文件格式">
   <meta property="og:description" content="拆解 Lance 数据文件的物理布局：Footer、CMO/GBO、Column Metadata，并逐层对比 Parquet，解释它为什么更适合随机访问。">
   <meta property="og:locale" content="zh">
   <meta property="og:type" content="article">
@@ -66,7 +66,7 @@
 
 
 
-<link rel="stylesheet" href="/assets/combined.min.790f7a9c1bbae507b1aba5ed99e72475e9c21c05acfcd8cb7a8eb7b1a90d0cfc.css" media="all">
+<link rel="stylesheet" href="/assets/combined.min.bfe03a57305777717a7c43019b203e7a31958d3330cad69269064b58742f0e16.css" media="all">
 
 
 
@@ -150,7 +150,7 @@
 
 
 <div class="breadcrumbs"><a href="/zh/">Home</a><span class="breadcrumbs-separator">/</span><a href="/zh/post/">Posts</a><span class="breadcrumbs-separator">/</span>
-        <a href="/zh/post/20261121-lance-2/">理解Lance（二）数据文件布局格式</a></div>
+        <a href="/zh/post/20261121-lance-2/">理解Lance（二）数据文件格式</a></div>
 
 
 <div >
@@ -159,7 +159,7 @@
 
     
 
-    <h1 class="single-title">理解Lance（二）数据文件布局格式</h1>
+    <h1 class="single-title">理解Lance（二）数据文件格式</h1>
     
 
     
@@ -246,7 +246,7 @@
         <li><a href="#较差的点查性能">较差的点查性能</a></li>
       </ul>
     </li>
-    <li><a href="#为什么-lance-需要随机访问">为什么 Lance 需要随机访问</a>
+    <li><a href="#为什么-lance-需要优化随机访问">为什么 Lance 需要优化随机访问</a>
       <ul>
         <li><a href="#索引回表">索引回表</a></li>
         <li><a href="#训练时的随机采样">训练时的随机采样</a></li>
@@ -279,6 +279,7 @@
         </li>
       </ul>
     </li>
+    <li><a href="#参考资料">参考资料</a></li>
   </ul>
 </nav>
   </aside>
@@ -757,15 +758,13 @@
   存储布局：让磁盘 I/O 尽量连续
   <a class="anchor" href="#%e5%ad%98%e5%82%a8%e5%b8%83%e5%b1%80%e8%ae%a9%e7%a3%81%e7%9b%98-io-%e5%b0%bd%e9%87%8f%e8%bf%9e%e7%bb%ad">#</a>
 </h4>
-<p><strong>行列混合布局（Row Group + Column Chunk）</strong></p>
-<p>文件按 Row Group 水平切分（parquet-mr 默认 128MB，生产上常见调到 512MB～1GB），Row Group 内部按列存储，每列是一个连续的 Column Chunk。这意味着：</p>
+<p><strong>行列混合布局（Row Group + Column Chunk）</strong> 文件按 Row Group 水平切分（parquet-mr 默认 128MB，生产上常见调到 512MB～1GB），Row Group 内部按列存储，每列是一个连续的 Column Chunk。这意味着：</p>
 <ul>
 <li>扫描某几列时，读的是文件中<strong>连续的大块数据</strong>，而不是像行存那样读一行、跳过不需要的字段。机械盘时代减少寻道，SSD/对象存储时代则天然匹配预读和大块 GET。</li>
 <li>Row Group 足够大，一次顺序读的粒度大，摊薄了 open/seek/请求次数，这对 HDFS、S3 这类高延迟存储尤其关键。</li>
 <li>列裁剪（projection pushdown）下，不需要的 Column Chunk 完全不读。</li>
 </ul>
-<p><strong>页式组织（Page）</strong></p>
-<p>Column Chunk 内再切成约 1MB 的 Page，Page 是编码和压缩的最小单元。解码器可以按页流水线式地解压、解码，内存占用可控，也便于 reader 做跨页预读和 I/O 合并（Arrow、Parquet-MR 等实现都有 coalescing 优化，把多个小的逻辑读合并成大块顺序读）。</p>
+<p><strong>页式组织（Page）</strong> Column Chunk 内再切成约 1MB 的 Page，Page 是编码和压缩的最小单元。解码器可以按页流水线式地解压、解码，内存占用可控，也便于 reader 做跨页预读和 I/O 合并（Arrow、Parquet-MR 等实现都有 coalescing 优化，把多个小的逻辑读合并成大块顺序读）。</p>
 <h4 class="heading" id="编码与压缩减少字节量--适配向量化">
   编码与压缩：减少字节量 + 适配向量化
   <a class="anchor" href="#%e7%bc%96%e7%a0%81%e4%b8%8e%e5%8e%8b%e7%bc%a9%e5%87%8f%e5%b0%91%e5%ad%97%e8%8a%82%e9%87%8f--%e9%80%82%e9%85%8d%e5%90%91%e9%87%8f%e5%8c%96">#</a>
@@ -833,7 +832,7 @@
   例子
   <a class="anchor" href="#%e4%be%8b%e5%ad%90">#</a>
 </h4>
-<p>假设一张表：</p>
+<p>假设一张表，该表一共20列，10亿行数据，从逻辑上共有：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">10 亿行 × 20 列 ≈ 200 GB（逻辑，未压缩）
 </span></span></code></pre></div><p>查询：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">SELECT region, sum(amount) FROM sales
@@ -858,14 +857,6 @@
 </span></span><span class="line"><span class="cl">→ 7.5 GB（压缩）
 </span></span><span class="line"><span class="cl">→ 5.25 GB（统计跳过）
 </span></span><span class="line"><span class="cl">总缩减 38x
-</span></span></code></pre></div><p>以 Parquet 的文件结构，顺序扫描的大致流程如下：</p>
-<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1. 读尾部 8 字节 → footer length + magic
-</span></span><span class="line"><span class="cl">2. 读 FileMetaData（可能几 MB）
-</span></span><span class="line"><span class="cl">3. 对每个未剪枝的 row group、每列：
-</span></span><span class="line"><span class="cl">     read dictionary page（如果有）
-</span></span><span class="line"><span class="cl">     read data pages（顺序）
-</span></span><span class="line"><span class="cl">     解压、解码
-</span></span><span class="line"><span class="cl">4. 拼 batch
 </span></span></code></pre></div><h3 class="heading" id="较差的点查性能">
   较差的点查性能
   <a class="anchor" href="#%e8%be%83%e5%b7%ae%e7%9a%84%e7%82%b9%e6%9f%a5%e6%80%a7%e8%83%bd">#</a>
@@ -890,9 +881,9 @@
 <li>统计剪枝          → 再少读一点</li>
 </ul>
 <p>代价是“页内不可定位”，但只要命中比例高，这个代价就被摊薄到可以忽略。</p>
-<h2 class="heading" id="为什么-lance-需要随机访问">
-  为什么 Lance 需要随机访问
-  <a class="anchor" href="#%e4%b8%ba%e4%bb%80%e4%b9%88-lance-%e9%9c%80%e8%a6%81%e9%9a%8f%e6%9c%ba%e8%ae%bf%e9%97%ae">#</a>
+<h2 class="heading" id="为什么-lance-需要优化随机访问">
+  为什么 Lance 需要优化随机访问
+  <a class="anchor" href="#%e4%b8%ba%e4%bb%80%e4%b9%88-lance-%e9%9c%80%e8%a6%81%e4%bc%98%e5%8c%96%e9%9a%8f%e6%9c%ba%e8%ae%bf%e9%97%ae">#</a>
 </h2>
 <p>Parquet 能接受这个代价，是因为它的主场景是分析型扫描：一条查询动辄扫过百万行，单次点查的读放大被整体吞吐摊薄。Lance 面对的工作负载不是这一种。</p>
 <h3 class="heading" id="索引回表">
@@ -949,13 +940,18 @@
   两类负载的形状不同
   <a class="anchor" href="#%e4%b8%a4%e7%b1%bb%e8%b4%9f%e8%bd%bd%e7%9a%84%e5%bd%a2%e7%8a%b6%e4%b8%8d%e5%90%8c">#</a>
 </h3>
-<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">分析型扫描：读得多，但连续        → 瓶颈是顺序吞吐
-</span></span><span class="line"><span class="cl">索引回表 / 训练采样：读得少，且散  → 瓶颈是单次请求的字节数
-</span></span></code></pre></div><p>Lance 的目标负载偏后者。顺序扫描当然仍是大多数查询的主体，但只针对顺序扫描优化，索引回表和训练采样就会被文件格式本身卡住——而这两类恰好是 AI 数据栈的核心路径。</p>
+<p>两类扫描的特点不同：</p>
+<ul>
+<li>分析型扫描：读得多，但连续        → 瓶颈是顺序吞吐</li>
+<li>索引回表 / 训练采样：读得少，且散  → 瓶颈是单次请求的字节数</li>
+</ul>
+<p>Lance 的目标负载偏后者。顺序扫描当然仍是大多数查询的主体，但只针对顺序扫描优化，索引回表和训练采样就会被文件格式本身卡住——而这两类恰好是 AI 数据栈的核心路径。</p>
 <p>于是问题变成一个必须同时满足的约束：</p>
-<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">顺序扫描要页足够大（摊薄 I/O 与元数据开销）
-</span></span><span class="line"><span class="cl">随机访问要读取粒度足够小（控制单次请求字节数）
-</span></span></code></pre></div><p>Parquet 用“页”这一个单位同时承担两件事，所以只能折中。Lance 的答案是把它拆成两层——这就是下一节要讲的。</p>
+<ul>
+<li>顺序扫描要页足够大（摊薄 I/O 与元数据开销）</li>
+<li>随机访问要读取粒度足够小（控制单次请求字节数）</li>
+</ul>
+<p>Parquet 用“页”这一个单位同时承担两件事，所以只能折中。Lance 的答案是把它拆成两层——这就是下一节要讲的。</p>
 <h2 class="heading" id="lance-对比-parquet-的优化">
   Lance 对比 Parquet 的优化
   <a class="anchor" href="#lance-%e5%af%b9%e6%af%94-parquet-%e7%9a%84%e4%bc%98%e5%8c%96">#</a>
@@ -1204,6 +1200,15 @@
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">命中 &gt; 5%–10%  → 顺序扫描，Parquet 更优
 </span></span><span class="line"><span class="cl">命中 &lt; 1%      → 随机访问，Lance 更优
 </span></span></code></pre></div><p>页内的三种布局（MiniBlock、FullZip、Sparse）细节较多，会在后续文章中单独展开。</p>
+<h2 class="heading" id="参考资料">
+  参考资料
+  <a class="anchor" href="#%e5%8f%82%e8%80%83%e8%b5%84%e6%96%99">#</a>
+</h2>
+<ul>
+<li><a href="https://huggingface.co/buckets/cfahlgren1/technical-manuals/tree/Parquet-Technical-Manual.pdf">Parquet-Technical-Manual</a></li>
+<li><a href="https://parquet.apache.org/docs/file-format/">File Format | Parquet</a></li>
+<li><a href="https://arxiv.org/abs/2504.15247">[2504.15247] Lance: Efficient Random Access in Columnar Storage through Adaptive Structural Encodings</a></li>
+</ul>
 
     
     
