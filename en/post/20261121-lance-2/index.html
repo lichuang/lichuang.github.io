@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="en"
+  dir="ltr">
+
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+
+
+
+
+
+<link rel="icon" type="image/ico" href="https://www.codedump.info//favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="https://www.codedump.info//favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="https://www.codedump.info//favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://www.codedump.info//android-chrome-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://www.codedump.info//apple-touch-icon.png">
+
+<meta name="description" content="A breakdown of the physical layout of Lance data files: Footer, CMO/GBO, Column Metadata, with a layer-by-layer comparison against Parquet, explaining why it is better suited for random access."/>
+
+
+
+<title>
+    
+    Understanding Lance (2): Data File Format | codedump notes
+    
+</title>
+
+<link rel="canonical" href="https://www.codedump.info/en/post/20261121-lance-2/"/>
+
+
+
+<link rel="alternate" hreflang="zh" href="https://www.codedump.info/zh/post/20261121-lance-2/"/>
+
+<link rel="alternate" hreflang="x-default" href="https://www.codedump.info/en/post/20261121-lance-2/"/>
+
+
+<meta property="og:url" content="https://www.codedump.info/en/post/20261121-lance-2/">
+  <meta property="og:site_name" content="codedump notes">
+  <meta property="og:title" content="Understanding Lance (2): Data File Format">
+  <meta property="og:description" content="A breakdown of the physical layout of Lance data files: Footer, CMO/GBO, Column Metadata, with a layer-by-layer comparison against Parquet, explaining why it is better suited for random access.">
+  <meta property="og:locale" content="en">
+  <meta property="og:type" content="article">
+    <meta property="article:section" content="post">
+    <meta property="article:published_time" content="2026-11-21T20:29:42+08:00">
+    <meta property="article:modified_time" content="2026-11-21T20:29:42+08:00">
+    <meta property="article:tag" content="Storage">
+    <meta property="article:tag" content="Storage Engine">
+    <meta property="article:tag" content="Lance">
+    <meta property="article:tag" content="Columnar Storage">
+    <meta property="article:tag" content="Object Storage">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<link rel="stylesheet" href="/assets/combined.min.bfe03a57305777717a7c43019b203e7a31958d3330cad69269064b58742f0e16.css" media="all">
+
+
+
+
+
+
+
+
+
+</head>
+
+
+
+
+
+
+
+<body class="typo">
+
+  <div class="content">
+    <header>
+      
+
+<div class="header">
+
+    
+
+    <h1 class="header-title">
+        <a href="https://www.codedump.info/">codedump notes</a>
+    </h1>
+
+    <div class="flex">
+        
+
+        
+        
+      
+        <p class="small ">
+            <a href="/" >
+                Home
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/zh" >
+                中文
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-en" >
+                Distributed-System-Illustrated
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-cn" >
+                图解分布式系统原理
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/en/page/about-en/" >
+                About
+            </a>
+        </p>
+        
+        
+    </div>
+
+    
+
+</div>
+
+    </header>
+
+    <main class="main">
+      
+
+
+
+
+<div class="breadcrumbs"><a href="/en/">Home</a><span class="breadcrumbs-separator">/</span><a href="/en/post/">Posts</a><span class="breadcrumbs-separator">/</span>
+        <a href="/en/post/20261121-lance-2/">Understanding Lance (2): Data File Format</a></div>
+
+
+<div >
+
+  <div class="single-intro-container">
+
+    
+
+    <h1 class="single-title">Understanding Lance (2): Data File Format</h1>
+    
+
+    
+
+    <p class="single-readtime">
+      
+      
+      
+      <time datetime="2026-11-21T20:29:42&#43;08:00">November 21, 2026</time>
+      
+
+      
+    </p>
+
+  </div>
+
+  
+
+  
+  
+
+  <div class="single-tags">
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/storage/">#Storage</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/storage-engine/">#Storage Engine</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/lance/">#Lance</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/columnar-storage/">#Columnar Storage</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/object-storage/">#Object Storage</a>
+    </span>
+    
+    
+  </div>
+
+  
+  
+
+  
+
+  
+  <aside class="toc">
+    <p><strong>Table of contents</strong></p>
+    <nav id="TableOfContents">
+  <ul>
+    <li><a href="#lance-data-file-structure">Lance Data File Structure</a>
+      <ul>
+        <li><a href="#data-pages">Data Pages</a></li>
+        <li><a href="#global-buffers">Global Buffers</a></li>
+        <li><a href="#column-metadata">Column Metadata</a></li>
+        <li><a href="#cmo-table">CMO Table</a></li>
+        <li><a href="#gbo-table">GBO Table</a></li>
+        <li><a href="#footer">Footer</a></li>
+        <li><a href="#summary-of-the-file-structure">Summary of the File Structure</a></li>
+      </ul>
+    </li>
+    <li><a href="#parquet-file-structure">Parquet File Structure</a>
+      <ul>
+        <li><a href="#transparent-and-opaque-encodings">Transparent and Opaque Encodings</a></li>
+        <li><a href="#optimized-for-sequential-scans">Optimized for Sequential Scans</a>
+          <ul>
+            <li><a href="#storage-layout-keeping-disk-io-as-sequential-as-possible">Storage Layout: Keeping Disk I/O as Sequential as Possible</a></li>
+            <li><a href="#encoding-and-compression-fewer-bytes--vectorization-friendly">Encoding and Compression: Fewer Bytes + Vectorization-Friendly</a></li>
+            <li><a href="#metadata-skip-when-you-can-during-scans">Metadata: &ldquo;Skip When You Can&rdquo; During Scans</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#example">Example</a></li>
+          </ul>
+        </li>
+        <li><a href="#poor-point-lookup-performance">Poor Point-Lookup Performance</a></li>
+      </ul>
+    </li>
+    <li><a href="#why-lance-needs-to-optimize-for-random-access">Why Lance Needs to Optimize for Random Access</a>
+      <ul>
+        <li><a href="#index-row-fetching">Index Row Fetching</a></li>
+        <li><a href="#random-sampling-during-training">Random Sampling During Training</a></li>
+        <li><a href="#object-storage-turns-read-amplification-into-latency-and-bills">Object Storage Turns Read Amplification into Latency and Bills</a></li>
+        <li><a href="#the-two-workloads-have-different-shapes">The Two Workloads Have Different Shapes</a></li>
+      </ul>
+    </li>
+    <li><a href="#lances-optimizations-over-parquet">Lance&rsquo;s Optimizations over Parquet</a>
+      <ul>
+        <li><a href="#removing-the-row-group">Removing the Row Group</a>
+          <ul>
+            <li><a href="#the-row-count-is-held-hostage-by-the-widest-column">The Row Count Is Held Hostage by the Widest Column</a></li>
+            <li><a href="#the-lower-bound-of-read-amplification-is-the-page-not-the-chunk">The Lower Bound of Read Amplification Is the &ldquo;Page&rdquo;, Not the Chunk</a></li>
+            <li><a href="#small-row-groups--runt-pages">Small Row Groups → Runt Pages</a></li>
+            <li><a href="#lances-approach">Lance&rsquo;s Approach</a></li>
+          </ul>
+        </li>
+        <li><a href="#optimizing-random-access">Optimizing Random Access</a>
+          <ul>
+            <li><a href="#removing-the-row-group-making-large-pages-and-small-point-lookup-reads-no-longer-mutually-exclusive">Removing the Row Group: Making &ldquo;Large Pages&rdquo; and &ldquo;Small Point-Lookup Reads&rdquo; No Longer Mutually Exclusive</a></li>
+            <li><a href="#pagepriority-turns-row--page-into-a-binary-search">Page.priority Turns &ldquo;Row → Page&rdquo; into a Binary Search</a></li>
+            <li><a href="#splitting-chunks-inside-the-page-buffer-0">Splitting Chunks Inside the Page: Buffer 0</a></li>
+            <li><a href="#the-choice-of-compression-encodings-is-constrained-by-locatability">The Choice of Compression Encodings Is Constrained by &ldquo;Locatability&rdquo;</a></li>
+            <li><a href="#deletions-go-through-bitmaps-not-rewrites">Deletions Go Through Bitmaps, Not Rewrites</a></li>
+            <li><a href="#metadata-can-be-fetched-per-column">Metadata Can Be Fetched per Column</a></li>
+            <li><a href="#a-point-lookup-comparison">A Point-Lookup Comparison</a></li>
+            <li><a href="#the-costs">The Costs</a></li>
+            <li><a href="#summary-1">Summary</a></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><a href="#references">References</a></li>
+  </ul>
+</nav>
+  </aside>
+  
+
+  
+
+  <div class="single-content">
+    <p>The previous article analyzed the organization and roles of the various files in Lance. This article takes a detailed look at the data file structure (that is, the files with the <code>.lance</code> suffix) and compares it with Parquet. It should be noted that this article will mention Lance&rsquo;s intra-page encodings (such as MiniBlock, FullZip, etc.); the details of that part will be explained in a later article.</p>
+<h2 class="heading" id="lance-data-file-structure">
+  Lance Data File Structure
+  <a class="anchor" href="#lance-data-file-structure">#</a>
+</h2>
+<p>As shown below, a data file is usually divided into the following major parts:</p>
+<ul>
+<li>Data pages that store column data</li>
+<li>Global Buffers (GB for short), storing file-level data that belongs to no page and no column</li>
+<li>An array of Column Metadata storing the metadata of each column</li>
+<li>The Column Metadata Offset Table (CMO for short), storing the position and size of each Column Metadata</li>
+<li>The Global Buffers Offset Table (GBO for short), storing the position and size of each Global Buffer</li>
+<li>And finally a fixed-length Footer</li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">┌──────────────────────────────────────────┐
+</span></span><span class="line"><span class="cl">│ Data Pages                               │  ← data pages of each column
+</span></span><span class="line"><span class="cl">│   (GB[1..] may interleave here)          │
+</span></span><span class="line"><span class="cl">│   Data Buffer 0*                         │
+</span></span><span class="line"><span class="cl">│   ...                                    │
+</span></span><span class="line"><span class="cl">│   Data Buffer BN*                        │
+</span></span><span class="line"><span class="cl">├──────────────────────────────────────────┤
+</span></span><span class="line"><span class="cl">│ Global Buffer 0: FileDescriptor          │  ← GB[0] (contains schema), variable length
+</span></span><span class="line"><span class="cl">├──────────────────────────────────────────┤◀── column_meta_start
+</span></span><span class="line"><span class="cl">│ Column Metadatas                         │  ← one independent protobuf per column
+</span></span><span class="line"><span class="cl">│   Column 0 Metadata                      │
+</span></span><span class="line"><span class="cl">│   ...                                    │
+</span></span><span class="line"><span class="cl">│   Column CN Metadata                     │
+</span></span><span class="line"><span class="cl">├──────────────────────────────────────────┤◀── column_meta_offsets_start
+</span></span><span class="line"><span class="cl">│ Column Metadata Offset Table (CMO)       │  ← 16B × CN
+</span></span><span class="line"><span class="cl">├──────────────────────────────────────────┤◀── global_buff_offsets_start
+</span></span><span class="line"><span class="cl">│ Global Buffers Offset Table (GBO)        │  ← 16B × GN
+</span></span><span class="line"><span class="cl">├──────────────────────────────────────────┤◀── file_len - 40
+</span></span><span class="line"><span class="cl">│ Footer (fixed 40 bytes)                  │
+</span></span><span class="line"><span class="cl">│   u64: column_meta_start                 │
+</span></span><span class="line"><span class="cl">│   u64: column_meta_offsets_start         │
+</span></span><span class="line"><span class="cl">│   u64: global_buff_offsets_start         │
+</span></span><span class="line"><span class="cl">│   u32: number of global buffers          │
+</span></span><span class="line"><span class="cl">│   u32: number of columns                 │
+</span></span><span class="line"><span class="cl">│   u16: major version                     │
+</span></span><span class="line"><span class="cl">│   u16: minor version                     │
+</span></span><span class="line"><span class="cl">│   &#34;LANC&#34;                                 │
+</span></span><span class="line"><span class="cl">└──────────────────────────────────────────┘
+</span></span></code></pre></div><p>GB[1..] are written in place via <code>add_global_buffer</code> during encoding, so they may land between data pages; GB[0] is written after all pages are done and before the column metadata, so its position is fixed.</p>
+<p>The following sections explain each of these parts.</p>
+<h3 class="heading" id="data-pages">
+  Data Pages
+  <a class="anchor" href="#data-pages">#</a>
+</h3>
+<p>Starting from file offset 0 are the data pages; every buffer within a page is 64B-aligned:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">file offset 0
+</span></span><span class="line"><span class="cl">┌──────────────────────────────────────────┐
+</span></span><span class="line"><span class="cl">│ page 0 ─ buffer 0   [64B aligned]        │
+</span></span><span class="line"><span class="cl">│          buffer 1   [64B aligned]        │
+</span></span><span class="line"><span class="cl">│          ...                             │
+</span></span><span class="line"><span class="cl">│ page 1 ─ ...                             │
+</span></span><span class="line"><span class="cl">│                                          │
+</span></span><span class="line"><span class="cl">└──────────────────────────────────────────┘
+</span></span></code></pre></div><p>Pages themselves are not required to be aligned; it is the buffers within a page that are aligned (padded where necessary). Data pages store the actual column data, and the intra-page layout varies with the column type and encoding; this part is left for later articles.</p>
+<h3 class="heading" id="global-buffers">
+  Global Buffers
+  <a class="anchor" href="#global-buffers">#</a>
+</h3>
+<p>Global Buffers hold &ldquo;file-level&rdquo; auxiliary data that belongs to no page and no column, such as the schema, file-level indices, and column statistics. The reason for carving out a separate area instead of stuffing them into column metadata is that the container must remain neutral to extensions: indices and statistics have no column number, and no column should be fabricated just to hold them.</p>
+<p>It has only one hard rule:</p>
+<ul>
+<li>GB[0] is always the FileDescriptor (schema + row count)</li>
+<li>GB[1..] are arbitrary bytes, whose semantics are referenced via <code>key → &quot;index[:args]&quot;</code> entries in <code>Schema.metadata</code></li>
+</ul>
+<p>Each entry in the GBO table is 16 bytes, recording the position and length of each Global Buffer:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">GBO[i] = (GB[i].position, GB[i].size)
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">GBO (16B × num_global_buffers)
+</span></span><span class="line"><span class="cl">┌────────────────────┬────────────────────┐
+</span></span><span class="line"><span class="cl">│ position u64       │ size u64           │ → GB[0]
+</span></span><span class="line"><span class="cl">├────────────────────┼────────────────────┤
+</span></span><span class="line"><span class="cl">│ position u64       │ size u64           │ → GB[1]
+</span></span><span class="line"><span class="cl">├────────────────────┼────────────────────┤
+</span></span><span class="line"><span class="cl">│ ...                                     │
+</span></span><span class="line"><span class="cl">└─────────────────────────────────────────┘
+</span></span></code></pre></div><p>GB[0] is always the FileDescriptor:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-protobuf" data-lang="protobuf"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">FileDescriptor</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="n">Schema</span> <span class="n">schema</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint64</span> <span class="n">length</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span>    <span class="c1">// total number of rows in the file
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="kd">message</span> <span class="nc">Schema</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="n">lance.file.Field</span> <span class="n">fields</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="n">map</span><span class="p">&lt;</span><span class="kt">string</span><span class="p">,</span> <span class="kt">bytes</span><span class="p">&gt;</span> <span class="n">metadata</span> <span class="o">=</span> <span class="mi">5</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>This is the only source of &ldquo;type information&rdquo; in the file format:</p>
+<ul>
+<li>The file container itself has no concept of types;</li>
+<li>A column is just a column index, and a buffer is just a global buffer index;</li>
+<li>Types, nullability, nested structures, and field ids all live in GB[0].</li>
+</ul>
+<h3 class="heading" id="column-metadata">
+  Column Metadata
+  <a class="anchor" href="#column-metadata">#</a>
+</h3>
+<p>Column Metadata stores the metadata of each column, with one independent protobuf per column:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-protobuf" data-lang="protobuf"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">ColumnMetadata</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="n">Encoding</span> <span class="n">encoding</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span>        <span class="c1">// how to interpret column-level buffers; usually empty under structural encodings
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="k">repeated</span> <span class="n">Page</span> <span class="n">pages</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kd">message</span> <span class="nc">Page</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="k">repeated</span> <span class="kt">uint64</span> <span class="n">buffer_offsets</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="k">repeated</span> <span class="kt">uint64</span> <span class="n">buffer_sizes</span>   <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="kt">uint64</span> <span class="n">length</span>                  <span class="o">=</span> <span class="mi">3</span><span class="p">;</span>   <span class="c1">// number of rows in the page
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>    <span class="n">Encoding</span> <span class="n">encoding</span>              <span class="o">=</span> <span class="mi">4</span><span class="p">;</span>   <span class="c1">// PageLayout
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>    <span class="kt">uint64</span> <span class="n">priority</span>                <span class="o">=</span> <span class="mi">5</span><span class="p">;</span>   <span class="c1">// row number of the first row in the page
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="kt">uint64</span> <span class="n">buffer_offsets</span> <span class="o">=</span> <span class="mi">3</span><span class="p">;</span>     <span class="c1">// column-level buffers
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="k">repeated</span> <span class="kt">uint64</span> <span class="n">buffer_sizes</span>   <span class="o">=</span> <span class="mi">4</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>As can be seen, each <code>ColumnMetadata</code> contains an array of <code>Page</code> messages. The key fields of each <code>Page</code> are:</p>
+<ul>
+<li><code>buffer_offsets</code> and <code>buffer_sizes</code>: the absolute offsets and lengths of the page&rsquo;s buffers in the file</li>
+<li><code>length</code>: how many rows the page stores</li>
+<li><code>encoding</code>: the page layout and encoding, which determines how buffers are organized within the page</li>
+<li><code>priority</code>: the row number of the first row in the page</li>
+</ul>
+<h3 class="heading" id="cmo-table">
+  CMO Table
+  <a class="anchor" href="#cmo-table">#</a>
+</h3>
+<p>Immediately after the <code>Column Metadata</code> comes the CMO table, which records the <code>(position, size)</code> of each <code>ColumnMetadata</code>, from which the corresponding protobuf is parsed:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">(position u64, size u64) × num_columns
+</span></span><span class="line"><span class="cl">16 × num_columns bytes in total
+</span></span></code></pre></div><h3 class="heading" id="gbo-table">
+  GBO Table
+  <a class="anchor" href="#gbo-table">#</a>
+</h3>
+<p>Same structure as the CMO:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">(position u64, size u64) × num_global_buffers
+</span></span></code></pre></div><ul>
+<li><code>GBO[0]</code> points to GB[0] (the FileDescriptor);</li>
+<li><code>GBO[1..]</code> point to arbitrary byte blocks attached via <code>add_global_buffer</code> (IVF metadata, zone maps, etc. in index files).</li>
+</ul>
+<h3 class="heading" id="footer">
+  Footer
+  <a class="anchor" href="#footer">#</a>
+</h3>
+<p>Finally, there is the fixed-length Footer, which stores the metadata of the whole file:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Offset from end</th>
+          <th>Size</th>
+          <th>Field</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>−40</td>
+          <td>8</td>
+          <td><code>column_meta_start</code></td>
+      </tr>
+      <tr>
+          <td>−32</td>
+          <td>8</td>
+          <td><code>column_meta_offsets_start</code></td>
+      </tr>
+      <tr>
+          <td>−24</td>
+          <td>8</td>
+          <td><code>global_buff_offsets_start</code></td>
+      </tr>
+      <tr>
+          <td>−16</td>
+          <td>4</td>
+          <td><code>num_global_buffers</code></td>
+      </tr>
+      <tr>
+          <td>−12</td>
+          <td>4</td>
+          <td><code>num_columns</code></td>
+      </tr>
+      <tr>
+          <td>−8</td>
+          <td>2</td>
+          <td><code>major_version</code></td>
+      </tr>
+      <tr>
+          <td>−6</td>
+          <td>2</td>
+          <td><code>minor_version</code></td>
+      </tr>
+      <tr>
+          <td>−4</td>
+          <td>4</td>
+          <td><code>&quot;LANC&quot;</code></td>
+      </tr>
+  </tbody>
+</table>
+<ul>
+<li>All are little-endian unsigned integers;</li>
+<li>Fixed at 40 bytes, and is <strong>not a protobuf</strong>;</li>
+<li>It is placed at the tail rather than the head because, at write time, the offsets of each region are only known after all pages and metadata have been written; the cost is that reading the file requires seeking to the last 40 bytes first.</li>
+</ul>
+<p>Both CMO and GBO store <code>(position, size)</code> rather than just <code>position</code>, because each entry is a variable-length protobuf or an arbitrary byte block whose length cannot be derived from its position.</p>
+<h3 class="heading" id="summary-of-the-file-structure">
+  Summary of the File Structure
+  <a class="anchor" href="#summary-of-the-file-structure">#</a>
+</h3>
+<p>We have now analyzed the structure of the data file; here is a summary of its components:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Region</th>
+          <th>Size</th>
+          <th>Fixed-length</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Data Pages</td>
+          <td>depends on the data</td>
+          <td>No</td>
+      </tr>
+      <tr>
+          <td>GB[0] (schema)</td>
+          <td>protobuf serialized length</td>
+          <td>No</td>
+      </tr>
+      <tr>
+          <td>Column Metadata</td>
+          <td>one protobuf per column</td>
+          <td>No</td>
+      </tr>
+      <tr>
+          <td>CMO</td>
+          <td><code>16 × num_columns</code></td>
+          <td>Yes</td>
+      </tr>
+      <tr>
+          <td>GBO</td>
+          <td><code>16 × num_global_buffers</code></td>
+          <td>Yes</td>
+      </tr>
+      <tr>
+          <td>Footer</td>
+          <td>40</td>
+          <td>Yes</td>
+      </tr>
+  </tbody>
+</table>
+<p>Based on this structure, the pseudocode for parsing a data file is as follows:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">footer = parse_footer(tail[-40:])
+</span></span><span class="line"><span class="cl">gbo    = parse_table(tail, footer.global_buff_offsets_start, footer.num_global_buffers)
+</span></span><span class="line"><span class="cl">schema = FileDescriptor::decode(read(gbo[0].pos, gbo[0].size))
+</span></span><span class="line"><span class="cl">cmo    = parse_table(tail, footer.column_meta_offsets_start, footer.num_columns)
+</span></span><span class="line"><span class="cl">for i in projected_columns:
+</span></span><span class="line"><span class="cl">    col_meta[i] = ColumnMetadata::decode(read(cmo[i].pos, cmo[i].size))
+</span></span></code></pre></div><p>Using the offset of GB[0], the file can be divided into several intervals:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[0,                     GB[0].pos)                       → Data Pages
+</span></span><span class="line"><span class="cl">[GB[0].pos,             GB[0].pos + GB[0].size)          → GB[0] (FileDescriptor)
+</span></span><span class="line"><span class="cl">[column_meta_start,     column_meta_offsets_start)       → Column Metadatas
+</span></span><span class="line"><span class="cl">[column_meta_offsets_start, global_buff_offsets_start)   → CMO   (16B × N)
+</span></span><span class="line"><span class="cl">[global_buff_offsets_start, file_len - 40)               → GBO   (16B × GN)
+</span></span><span class="line"><span class="cl">[file_len - 40,         file_len)                        → Footer
+</span></span></code></pre></div><p>Note that <code>GB[0].pos + GB[0].size == column_meta_start</code>: GB[0] sits immediately before the column metadata. But GB[1..] are written in place and may fall within <code>[0, GB[0].pos)</code>, so the &ldquo;Data Pages&rdquo; interval actually contains them as well.</p>
+<h2 class="heading" id="parquet-file-structure">
+  Parquet File Structure
+  <a class="anchor" href="#parquet-file-structure">#</a>
+</h2>
+<p>The above introduced the structure of Lance data files; next we compare the optimizations Lance makes relative to Parquet. Before that, let&rsquo;s briefly look at Parquet&rsquo;s file structure to understand its strengths and weaknesses.</p>
+<p>Parquet&rsquo;s data file layout looks roughly like this:</p>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+<figure class="">
+
+    <div>
+        <img loading="lazy" decoding="async" alt="Parquet file structure: row group / column chunk / page" src="/media/imgs/20261121-lance-2/FileLayout.gif" >
+    </div>
+
+    
+</figure>
+</p>
+<p>We can see that:</p>
+<ul>
+<li>A Parquet file consists of multiple row groups.</li>
+<li>Each row group contains the data of multiple columns.</li>
+<li>The data of each column is further composed of multiple pages.</li>
+<li>Among these components, the row group and the column data are logical components; the physical unit that actually stores data is the page. Each page is preceded by a PageHeader (Thrift) recording the page&rsquo;s type, encoding, compressed and uncompressed sizes, etc.; the schema and file version are not here, but in the FileMetaData at the end of the file.</li>
+</ul>
+<p>In Parquet, the data page is the compression boundary: each page can be encoded and decoded independently, so Parquet can adopt &ldquo;opaque encodings&rdquo; with higher compression ratios within pages.</p>
+<p>It is necessary here to explain and compare &ldquo;transparent encoding&rdquo; and &ldquo;opaque encoding&rdquo;.</p>
+<h3 class="heading" id="transparent-and-opaque-encodings">
+  Transparent and Opaque Encodings
+  <a class="anchor" href="#transparent-and-opaque-encodings">#</a>
+</h3>
+<p>The so-called <strong>transparent encoding</strong>: the compressed data remains <strong>1:1 locatable value by value</strong>. It has the following characteristics:</p>
+<ul>
+<li>Still fixed-width after compression (or with fixed-width offsets), so the position can be computed directly from i</li>
+<li>No cross-value dependencies (value[i] does not depend on value[i-1])</li>
+<li>No shared mutable state (no reliance on &ldquo;scan history&rdquo; to reconstruct)</li>
+</ul>
+<p>In other words, the reader can directly compute &ldquo;the position of the i-th value in the compressed data&rdquo; and decode that single value alone. This distinction matters greatly for random access: to fetch the i-th value with an opaque encoding, the preceding data from 0..i must first be decoded sequentially. The comparison between the two:</p>
+<ul>
+<li>Transparent: position of value[i] = known formula → single-value decode → touches no other values</li>
+<li>Opaque: position of value[i] = must first decode [0..i) → serial</li>
+</ul>
+<p>The transparency of common encodings is summarized below:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Encoding</th>
+          <th>Fixed-width?</th>
+          <th>Cross-value dependency?</th>
+          <th>Verdict</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Flat</td>
+          <td>Yes</td>
+          <td>No</td>
+          <td>✅ Transparent</td>
+      </tr>
+      <tr>
+          <td>Variable (offsets + data)</td>
+          <td>offsets fixed-width</td>
+          <td>No</td>
+          <td>✅ Transparent</td>
+      </tr>
+      <tr>
+          <td>Fixed-bit-width Bitpacking</td>
+          <td>Yes</td>
+          <td>No</td>
+          <td>✅ Transparent</td>
+      </tr>
+      <tr>
+          <td>FSST</td>
+          <td>Yes (fixed-width code + symbol table)</td>
+          <td>No</td>
+          <td>✅ Transparent</td>
+      </tr>
+      <tr>
+          <td>Constant</td>
+          <td>0 bytes</td>
+          <td>No</td>
+          <td>✅ Transparent</td>
+      </tr>
+      <tr>
+          <td>ByteStreamSplit</td>
+          <td>Yes (byte-stream split)</td>
+          <td>No</td>
+          <td>✅ Transparent (but often followed by block compression)</td>
+      </tr>
+      <tr>
+          <td><strong>RLE</strong></td>
+          <td>No (variable run lengths)</td>
+          <td><strong>Yes</strong></td>
+          <td>❌</td>
+      </tr>
+      <tr>
+          <td><strong>Delta</strong></td>
+          <td>No</td>
+          <td><strong>Yes</strong></td>
+          <td>❌</td>
+      </tr>
+      <tr>
+          <td><strong>Whole-block general compression (zstd / snappy / lz4)</strong></td>
+          <td>No</td>
+          <td><strong>Yes</strong></td>
+          <td>❌</td>
+      </tr>
+  </tbody>
+</table>
+<p>A few of them are explained below:</p>
+<p><strong>Why RLE is opaque</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">encoding: [(value=7, run=1000), (value=3, run=1), ...]
+</span></span></code></pre></div><p>To fetch the 1001st value:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">must walk through the first run
+</span></span><span class="line"><span class="cl">→ only then know where the second run starts
+</span></span><span class="line"><span class="cl">→ the position is not computable, it can only be &#34;scanned&#34; out
+</span></span></code></pre></div><p><strong>Why Delta is opaque</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">v[0] = base
+</span></span><span class="line"><span class="cl">v[i] = v[i-1] + delta_i
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">fetching v[1000] → must accumulate 1000 times starting from v[0]
+</span></span></code></pre></div><p><strong>Why ByteStreamSplit itself is transparent</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">an f32 is split into 4 streams by byte
+</span></span><span class="line"><span class="cl">fetching v[i] only requires jumping to the i-th byte in each of the 4 streams
+</span></span></code></pre></div><p>The reason it is often classified as &ldquo;opaque&rdquo; in Parquet is not the splitting itself, but the fact that it is always followed by a layer of whole-block general compression — once zstd is applied, it degenerates into the non-locatable form below.</p>
+<p><strong>Why whole-block zstd / snappy is opaque</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">compressed block = [literal][back-reference][literal][back-reference]...
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">to decode the i-th byte, all back-reference copies must be executed sequentially from the start of the block
+</span></span></code></pre></div><p>Note that it is &ldquo;whole-block compression&rdquo; that is opaque. If each value is compressed in its own frame (per-value), the position of the i-th value is still computable — this is exactly what Lance does when handling extremely long values.</p>
+<p><strong>Why Bitpacking is transparent instead</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1024 values, 13 bits each
+</span></span><span class="line"><span class="cl">byte_offset(i) = i * 13 / 8
+</span></span></code></pre></div><p>As long as the bit width is fixed for each block, single-value location holds.</p>
+<p><strong>Why FSST is transparent</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">FSST = symbol table + fixed-width code stream
+</span></span><span class="line"><span class="cl">every 8 original bytes → 8 codes (1 byte each)
+</span></span></code></pre></div><p>The position of a code is computable, and decoding only requires looking up the symbol table, so it is transparent.</p>
+<p>The cost of transparency:</p>
+<table>
+  <thead>
+      <tr>
+          <th></th>
+          <th>Transparent</th>
+          <th>Opaque</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Single-value location</td>
+          <td>O(1)</td>
+          <td>O(i) or decode the whole block</td>
+      </tr>
+      <tr>
+          <td>Compression ratio</td>
+          <td>Low</td>
+          <td>High</td>
+      </tr>
+      <tr>
+          <td>Available encodings</td>
+          <td>flat / variable / bitpack / fsst / per-value general</td>
+          <td>+ rle / delta / block zstd</td>
+      </tr>
+  </tbody>
+</table>
+<p>Back to Parquet: since the data page is the compression boundary, Parquet can choose opaque encodings with higher compression ratios, at the cost of giving up &ldquo;single-value locatability&rdquo; — random access must decompress the whole page first.</p>
+<h3 class="heading" id="optimized-for-sequential-scans">
+  Optimized for Sequential Scans
+  <a class="anchor" href="#optimized-for-sequential-scans">#</a>
+</h3>
+<p>Here are several typical examples of sequential scans:</p>
+<p><strong>Example 1: data warehouse aggregation reports</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sql" data-lang="sql"><span class="line"><span class="cl"><span class="k">SELECT</span><span class="w"> </span><span class="n">region</span><span class="p">,</span><span class="w"> </span><span class="k">sum</span><span class="p">(</span><span class="n">amount</span><span class="p">),</span><span class="w"> </span><span class="k">count</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="k">FROM</span><span class="w"> </span><span class="n">sales</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="k">WHERE</span><span class="w"> </span><span class="n">ts</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="s1">&#39;2026-01-01&#39;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">region</span><span class="p">;</span><span class="w">
+</span></span></span></code></pre></div><p><strong>Example 2: feature engineering / training set export</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">tbl</span> <span class="o">=</span> <span class="n">pq</span><span class="o">.</span><span class="n">ParquetDataset</span><span class="p">(</span><span class="s2">&#34;s3://bucket/features&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">df</span> <span class="o">=</span> <span class="n">tbl</span><span class="o">.</span><span class="n">to_table</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">&#34;user_id&#34;</span><span class="p">,</span> <span class="s2">&#34;embedding&#34;</span><span class="p">,</span> <span class="s2">&#34;ctr&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">df</span><span class="o">.</span><span class="n">write_parquet</span><span class="p">(</span><span class="s2">&#34;s3://bucket/export&#34;</span><span class="p">)</span>
+</span></span></code></pre></div><p><strong>Example 3: full-table validation / statistics</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sql" data-lang="sql"><span class="line"><span class="cl"><span class="k">SELECT</span><span class="w"> </span><span class="k">count</span><span class="p">(</span><span class="o">*</span><span class="p">),</span><span class="w"> </span><span class="k">min</span><span class="p">(</span><span class="n">ts</span><span class="p">),</span><span class="w"> </span><span class="k">max</span><span class="p">(</span><span class="n">ts</span><span class="p">),</span><span class="w"> </span><span class="k">count</span><span class="p">(</span><span class="k">distinct</span><span class="w"> </span><span class="n">user_id</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">events</span><span class="p">;</span><span class="w">
+</span></span></span></code></pre></div><p>The common points of these examples:</p>
+<ul>
+<li>The output is small (aggregation results / a few columns)</li>
+<li>The input is large (the whole table or whole partitions)</li>
+<li>The scan ratio is &gt; 10%, usually close to 100%</li>
+<li>Nobody cares &ldquo;where row 3 is&rdquo;; they only care &ldquo;how long a full pass takes&rdquo;</li>
+</ul>
+<p>The last point is decisive: <strong>the order between rows does not matter; only the total byte count matters.</strong></p>
+<p><strong>Sequential scans (full scan / column scan)</strong> refer to:</p>
+<ul>
+<li>Reading entire columns (or an entire row range) in order, in blocks,</li>
+<li>evaluating conditions row by row while reading,</li>
+<li>without knowing in advance &ldquo;which rows will match&rdquo;.</li>
+</ul>
+<p>Parquet&rsquo;s optimizations for sequential scans (especially analytical full-table / large-range scans) can be examined along three lines: &ldquo;storage layout&rdquo;, &ldquo;encoding and compression&rdquo;, and &ldquo;metadata skipping&rdquo;.</p>
+<h4 class="heading" id="storage-layout-keeping-disk-io-as-sequential-as-possible">
+  Storage Layout: Keeping Disk I/O as Sequential as Possible
+  <a class="anchor" href="#storage-layout-keeping-disk-io-as-sequential-as-possible">#</a>
+</h4>
+<p><strong>Hybrid row-column layout (Row Group + Column Chunk)</strong>: the file is horizontally split into Row Groups (parquet-mr defaults to 128MB; 512MB–1GB is common in production), and within a Row Group data is stored by column, each column being a contiguous Column Chunk. This means:</p>
+<ul>
+<li>When scanning a few columns, what is read is <strong>large contiguous blocks of data</strong> in the file, rather than reading a row and skipping unneeded fields as in row storage. In the era of mechanical disks this reduced seeks; in the era of SSDs/object storage it naturally matches read-ahead and large GETs.</li>
+<li>Row Groups are large enough that a single sequential read has a large granularity, amortizing open/seek/request counts — especially critical for high-latency storage such as HDFS and S3.</li>
+<li>With column pruning (projection pushdown), unneeded Column Chunks are not read at all.</li>
+</ul>
+<p><strong>Page organization (Page)</strong>: a Column Chunk is further divided into Pages of about 1MB, and the Page is the smallest unit of encoding and compression. The decoder can decompress and decode in a pipelined fashion page by page, keeping memory usage under control, and it also makes it easy for readers to do cross-page read-ahead and I/O coalescing (implementations such as Arrow and Parquet-MR all have coalescing optimizations that merge multiple small logical reads into large sequential reads).</p>
+<h4 class="heading" id="encoding-and-compression-fewer-bytes--vectorization-friendly">
+  Encoding and Compression: Fewer Bytes + Vectorization-Friendly
+  <a class="anchor" href="#encoding-and-compression-fewer-bytes--vectorization-friendly">#</a>
+</h4>
+<p>The bottleneck of sequential scans is usually I/O bandwidth, so Parquet tries to compress data as small as possible and make it &ldquo;scan-friendly&rdquo; at the encoding level:</p>
+<ul>
+<li><strong>Dictionary encoding</strong>: low-cardinality fields (such as status or enums) are stored as a dictionary + integer indices, and during scans many filters can even be applied directly on the dictionary.</li>
+<li><strong>RLE / Bit-packing</strong>: repeated values and integer indices are stored with runs + compact bit widths, yielding extremely high compression ratios on sorted or low-distinct-count columns, and decoding is naturally suited to batch/vectorized (SIMD) expansion.</li>
+<li><strong>Delta encoding</strong>: monotonically increasing sequences such as timestamps and auto-increment IDs store only the differences.</li>
+<li><strong>Block compression (Snappy/Zstd/LZ4)</strong>: compression at the Page level buys fewer bytes from disk during scans. The choice of a light compressor like Snappy is itself a trade-off that &ldquo;yields to throughput&rdquo; — the CPU decoding cost is far lower than the I/O saved.</li>
+</ul>
+<p>The overall effect: a sequential scan may read only 1/5 or even fewer of the bytes of the original data.</p>
+<h4 class="heading" id="metadata-skip-when-you-can-during-scans">
+  Metadata: &ldquo;Skip When You Can&rdquo; During Scans
+  <a class="anchor" href="#metadata-skip-when-you-can-during-scans">#</a>
+</h4>
+<p>A sequential scan does not mean every byte must be read; Parquet uses hierarchical statistics to support skipping:</p>
+<ul>
+<li><strong>Footer</strong>: the Thrift metadata at the end of the file records column statistics for all Row Groups (min/max/null_count, total byte size, encodings, etc.). With a single tail seek to read the footer, the reader can plan the whole scan — which Row Groups are excluded by predicates, which Column Chunks to read, and where the offsets are.</li>
+<li><strong>Column Index / Offset Index</strong> (introduced in parquet-format 2.5, supported since parquet-mr 1.11): refine statistics down to the Page level; combined with the Page offset table, they can <strong>skip individual data pages</strong>, which works extremely well on sorted data (e.g., scanning a time window after sorting by time).</li>
+<li><strong>Execution shape of predicate pushdown</strong>: read the pages of the filter columns first, use them to cut down the candidate row ranges, and then apply late materialization on the projected columns, avoiding reading entire rows only to discard them.</li>
+</ul>
+<h4 class="heading" id="summary">
+  Summary
+  <a class="anchor" href="#summary">#</a>
+</h4>
+<table>
+  <thead>
+      <tr>
+          <th>Layer</th>
+          <th>Design</th>
+          <th>Benefit for sequential scans</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Layout</td>
+          <td>columnar + large Row Groups + contiguous Column Chunks</td>
+          <td>large contiguous I/O, column pruning</td>
+      </tr>
+      <tr>
+          <td>Page</td>
+          <td>~1MB Page as the decode/compression unit</td>
+          <td>streaming decode, I/O coalescing</td>
+      </tr>
+      <tr>
+          <td>Encoding</td>
+          <td>dictionary, RLE/Bit-packing, Delta</td>
+          <td>fewer bytes, vectorized decoding</td>
+      </tr>
+      <tr>
+          <td>Compression</td>
+          <td>Page-level Snappy/Zstd</td>
+          <td>reduced I/O bandwidth consumption</td>
+      </tr>
+      <tr>
+          <td>Metadata</td>
+          <td>Footer statistics, Column/Offset Index</td>
+          <td>Row Group/Page-level skipping</td>
+      </tr>
+  </tbody>
+</table>
+<p>The core idea in one sentence: <strong>sacrifice fine-grained random access in exchange for &ldquo;reading only what is needed, all in large contiguous I/O, and skipping whatever can be skipped via statistics&rdquo;</strong>. This is also why Parquet suits OLAP scans, while point-lookup workloads need additional indices or a row-storage layer.</p>
+<h4 class="heading" id="example">
+  Example
+  <a class="anchor" href="#example">#</a>
+</h4>
+<p>Suppose a table with 20 columns and 1 billion rows in total; logically it has:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1 billion rows × 20 columns ≈ 200 GB (logical, uncompressed)
+</span></span></code></pre></div><p>Query:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">SELECT region, sum(amount) FROM sales
+</span></span><span class="line"><span class="cl">WHERE ts &gt;= &#39;2026-01-01&#39; GROUP BY region
+</span></span></code></pre></div><p><strong>Columnar storage takes the first cut</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">20 columns → read only 3 columns (region / amount / ts)
+</span></span><span class="line"><span class="cl">assume these 3 columns take 30 B/row
+</span></span><span class="line"><span class="cl">→ 30 GB logical
+</span></span></code></pre></div><p><strong>A 6.7x reduction</strong> — this step is done by columnar storage and has nothing to do with row groups.</p>
+<p><strong>Compression takes another cut</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">homogeneous data (region low-cardinality, amount well-distributed, ts monotonic)
+</span></span><span class="line"><span class="cl">+ delta / RLE / dictionary / zstd
+</span></span><span class="line"><span class="cl">→ about 4x
+</span></span><span class="line"><span class="cl">→ 30 GB → 7.5 GB physical
+</span></span></code></pre></div><p><strong>Row group statistics skip a bit more</strong></p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1 GB row groups → 200 of them
+</span></span><span class="line"><span class="cl">each row group records min/max on ts → skip the 30% of row groups that cannot match
+</span></span><span class="line"><span class="cl">→ 5.25 GB physical
+</span></span></code></pre></div><p>In total:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">200 GB raw
+</span></span><span class="line"><span class="cl">→ 30 GB (column pruning)
+</span></span><span class="line"><span class="cl">→ 7.5 GB (compression)
+</span></span><span class="line"><span class="cl">→ 5.25 GB (statistics skipping)
+</span></span><span class="line"><span class="cl">total reduction: 38x
+</span></span></code></pre></div><h3 class="heading" id="poor-point-lookup-performance">
+  Poor Point-Lookup Performance
+  <a class="anchor" href="#poor-point-lookup-performance">#</a>
+</h3>
+<p>However, Parquet&rsquo;s design is not friendly to point lookups. Take a point-lookup query like this:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sql" data-lang="sql"><span class="line"><span class="cl"><span class="k">SELECT</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">sales</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">12345678</span><span class="p">;</span><span class="w">
+</span></span></span></code></pre></div><p>The access path to the Parquet file becomes:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1. read the footer (a few MB)
+</span></span><span class="line"><span class="cl">2. read the metadata of 3 column chunks
+</span></span><span class="line"><span class="cl">3. read the dictionary page
+</span></span><span class="line"><span class="cl">4. locate 1 page (1 MB)
+</span></span><span class="line"><span class="cl">5. decompress the whole page
+</span></span><span class="line"><span class="cl">6. decode levels to walk to that row
+</span></span><span class="line"><span class="cl">7. fetch 200 B
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">read ~1 MB to get 200 B
+</span></span><span class="line"><span class="cl">read amplification 5000x
+</span></span></code></pre></div><p>The root cause is that Parquet&rsquo;s file design is optimized for sequential scans. A sequential scan has only two items on its ledger: total bytes and request count. Every design choice in Parquet presses down on these two:</p>
+<ul>
+<li>columnar storage                    → read fewer columns</li>
+<li>1 MB pages                          → send fewer requests</li>
+<li>opaque encoding + block compression → read fewer bytes</li>
+<li>statistics pruning                  → read even less</li>
+</ul>
+<p>The cost is &ldquo;no locatability within a page&rdquo;, but as long as the hit ratio is high, this cost is amortized to the point of being negligible.</p>
+<h2 class="heading" id="why-lance-needs-to-optimize-for-random-access">
+  Why Lance Needs to Optimize for Random Access
+  <a class="anchor" href="#why-lance-needs-to-optimize-for-random-access">#</a>
+</h2>
+<p>Parquet can afford this cost because its main scenario is analytical scanning: a single query routinely sweeps millions of rows, and the read amplification of an occasional point lookup is amortized by the overall throughput. The workloads Lance faces are not of this kind.</p>
+<h3 class="heading" id="index-row-fetching">
+  Index Row Fetching
+  <a class="anchor" href="#index-row-fetching">#</a>
+</h3>
+<p>Vector search, full-text search, and scalar indices share a common shape: first use the index to obtain a batch of row addresses, then go back to the table by those addresses to fetch the original data.</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">query → index → [row_addr, row_addr, ...] → row fetch → results
+</span></span></code></pre></div><p>A top-k query usually returns only tens to hundreds of rows, yet they are scattered across the entire file or even multiple fragments. This step is inherently random, and it is on the critical path of every index query — no matter how fast the index is built, slow row fetching means slow full-text search and slow vector search overall.</p>
+<p>The row address itself is also designed for this:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">row_address = (fragment_id &lt;&lt; 32) | local_row_offset
+</span></span></code></pre></div><p>Given an address, bit operations alone can split out the fragment and the row offset, with no lookup table needed.</p>
+<h3 class="heading" id="random-sampling-during-training">
+  Random Sampling During Training
+  <a class="anchor" href="#random-sampling-during-training">#</a>
+</h3>
+<p>Machine learning training needs to shuffle the dataset into batches:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">one epoch: N batches, each batch randomly sampling B rows
+</span></span><span class="line"><span class="cl">each row may come from a different fragment or a different page
+</span></span></code></pre></div><p>Shuffling is not an optional optimization. If samples within a batch are correlated, gradient quality suffers, so randomness is part of the training semantics. If fetching one row takes 1 MB, the GPU will idle waiting for I/O — this is also the direct reason why Lance emphasizes high GPU utilization.</p>
+<h3 class="heading" id="object-storage-turns-read-amplification-into-latency-and-bills">
+  Object Storage Turns Read Amplification into Latency and Bills
+  <a class="anchor" href="#object-storage-turns-read-amplification-into-latency-and-bills">#</a>
+</h3>
+<p>The same read amplification costs completely differently on local disks versus object storage:</p>
+<table>
+  <thead>
+      <tr>
+          <th></th>
+          <th>Local disk</th>
+          <th>Object storage</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Reading 1 MB extra</td>
+          <td>a few milliseconds</td>
+          <td>the fixed latency of one GET (tens of milliseconds)</td>
+      </tr>
+      <tr>
+          <td>Billing</td>
+          <td>not metered</td>
+          <td>billed by request count + traffic</td>
+      </tr>
+      <tr>
+          <td>Throughput</td>
+          <td>high</td>
+          <td>limited per stream, needs concurrency to amortize</td>
+      </tr>
+  </tbody>
+</table>
+<p>Fetching 200 B while paying for 1 MB of traffic and latency shows up directly as cost and P99 in serving scenarios. Especially when dozens or hundreds of point lookups run concurrently, read amplification multiplies.</p>
+<h3 class="heading" id="the-two-workloads-have-different-shapes">
+  The Two Workloads Have Different Shapes
+  <a class="anchor" href="#the-two-workloads-have-different-shapes">#</a>
+</h3>
+<p>The two kinds of scans have different characteristics:</p>
+<ul>
+<li>Analytical scans: read a lot, but contiguously            → the bottleneck is sequential throughput</li>
+<li>Index row fetching / training sampling: read little, and scattered → the bottleneck is bytes per request</li>
+</ul>
+<p>Lance&rsquo;s target workloads lean toward the latter. Sequential scans are of course still the bulk of most queries, but if only sequential scans are optimized for, index row fetching and training sampling will be choked by the file format itself — and these two happen to be the core paths of the AI data stack.</p>
+<p>So the problem becomes a constraint that must be satisfied simultaneously:</p>
+<ul>
+<li>Sequential scans want pages large enough (to amortize I/O and metadata overhead)</li>
+<li>Random access wants a read granularity small enough (to control bytes per request)</li>
+</ul>
+<p>Parquet uses the single unit of &ldquo;page&rdquo; to serve both purposes, so it can only compromise. Lance&rsquo;s answer is to split it into two layers — which is what the next section is about.</p>
+<h2 class="heading" id="lances-optimizations-over-parquet">
+  Lance&rsquo;s Optimizations over Parquet
+  <a class="anchor" href="#lances-optimizations-over-parquet">#</a>
+</h2>
+<p>Compared with Parquet, Lance&rsquo;s data file format design has two main changes:</p>
+<ul>
+<li>Row groups are removed; each column is paginated independently</li>
+<li>Locatable structures (MiniBlock / FullZip) are introduced within pages, bringing random access down to byte ranges</li>
+</ul>
+<p>The following explains them in detail.</p>
+<h3 class="heading" id="removing-the-row-group">
+  Removing the Row Group
+  <a class="anchor" href="#removing-the-row-group">#</a>
+</h3>
+<p>The row group is a design specific to Parquet: a Parquet file is split into multiple row groups, each containing a segment of data for every column. Take a table with columns <code>id</code>, <code>name</code>, and <code>embedding</code> as an example; suppose the row group is set to 1 million rows, its physical structure is as follows:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Parquet file
+</span></span><span class="line"><span class="cl">├── RowGroup 0            ← one horizontal cut: rows 0 ~ 999,999
+</span></span><span class="line"><span class="cl">│   ├── ColumnChunk: id        (the id of these 1 million rows)
+</span></span><span class="line"><span class="cl">│   ├── ColumnChunk: name      (the name of these 1 million rows)
+</span></span><span class="line"><span class="cl">│   └── ColumnChunk: embedding (the embedding of these 1 million rows)
+</span></span><span class="line"><span class="cl">├── RowGroup 1            ← rows 1,000,000 ~ 1,999,999
+</span></span><span class="line"><span class="cl">│   ├── ColumnChunk: id
+</span></span><span class="line"><span class="cl">│   ├── ...
+</span></span><span class="line"><span class="cl">└── ...
+</span></span></code></pre></div><p>In the example above, the data model looks roughly like this:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RowGroup {
+</span></span><span class="line"><span class="cl">  num_rows: 1_000_000
+</span></span><span class="line"><span class="cl">  columns: [
+</span></span><span class="line"><span class="cl">    ColumnChunk { column: id,        num_values: 1_000_000 },
+</span></span><span class="line"><span class="cl">    ColumnChunk { column: name,      num_values: 1_000_000 },
+</span></span><span class="line"><span class="cl">    ColumnChunk { column: embedding, num_values: 1_000_000 },
+</span></span><span class="line"><span class="cl">  ]
+</span></span><span class="line"><span class="cl">}
+</span></span></code></pre></div><p>The problem with this design is: the RowGroup is cut at row 1,000,000 — in other words, <strong>all columns in the same row group must cover exactly the same row range</strong>.</p>
+<p>This design causes the following problems:</p>
+<h4 class="heading" id="the-row-count-is-held-hostage-by-the-widest-column">
+  The Row Count Is Held Hostage by the Widest Column
+  <a class="anchor" href="#the-row-count-is-held-hostage-by-the-widest-column">#</a>
+</h4>
+<p>A Parquet row group&rsquo;s size is controlled by <strong>bytes</strong> (parquet-mr defaults to 128MB), but the <strong>number of rows</strong> it covers is determined by the full row width, and all columns share this row count. Consider two columns:</p>
+<ul>
+<li><code>embedding</code> = <code>fixed_size_list&lt;float32, 1024&gt;</code> = <strong>4096 bytes/row</strong></li>
+<li><code>id</code> = 8 bytes/row</li>
+</ul>
+<p>A whole row is about 4.1 KB, so a 128MB row group contains only about 32K rows:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">embedding chunk = 32K × 4096B ≈ 128 MB
+</span></span><span class="line"><span class="cl">id        chunk = 32K × 8B    ≈ 256 KB   ← the narrow column is left with only a crumb
+</span></span></code></pre></div><p>Conversely, to make the <code>id</code> chunk reach about 8MB (one page), the row group must be enlarged to 1 million rows; at that point the <code>embedding</code> chunk becomes <strong>4 GB</strong>, and the write side has to buffer a huge amount of data for this single row group (many implementations fall back to spilling to disk, but at the cost of write amplification).</p>
+<p>In other words, <strong>the row count a narrow column needs and the row count a wide column can afford differ by orders of magnitude, yet they are forced to share a single value.</strong></p>
+<h4 class="heading" id="the-lower-bound-of-read-amplification-is-the-page-not-the-chunk">
+  The Lower Bound of Read Amplification Is the &ldquo;Page&rdquo;, Not the Chunk
+  <a class="anchor" href="#the-lower-bound-of-read-amplification-is-the-page-not-the-chunk">#</a>
+</h4>
+<p>Two concepts need to be distinguished here:</p>
+<ul>
+<li>chunk: all the data of one column within one row group; size = row group row count × the column&rsquo;s per-row width</li>
+<li>page: a block further cut out of a chunk by bytes, about 1 MB by default</li>
+</ul>
+<p>A point lookup reads a <strong>page</strong>: locate the page containing the target row, read about 1 MB, and decompress the whole page. So the read amplification factor ≈ <code>page_size / row_size</code>, independent of the chunk size. At the format level, the page size is recorded per page and is not directly pinned by the row group&rsquo;s row count (some implementations support configuring page sizes per column).</p>
+<p>What is truly bound by the row group is two other things:</p>
+<ol>
+<li><strong>The granularity of statistics pruning</strong>: the min/max in the footer are at the row group level; to get down to the page level, Column Index / Offset Index must be written additionally (optional, and many writers do not enable them).</li>
+<li><strong>Splitting and parallelism</strong>: the row group is naturally the unit of task division and file splitting; when the row count is inappropriate, narrow columns end up with nothing but runt pages while wide columns eat up memory.</li>
+</ol>
+<h4 class="heading" id="small-row-groups--runt-pages">
+  Small Row Groups → Runt Pages
+  <a class="anchor" href="#small-row-groups--runt-pages">#</a>
+</h4>
+<p>Conversely, shrinking the row group:</p>
+<ul>
+<li>At 10K rows, the <code>id</code> chunk = <code>10K × 8B</code> = <strong>80 KB</strong>; at 1K rows, only <strong>8 KB</strong>;</li>
+<li>at this point a narrow column&rsquo;s page may be only a few KB — this is the so-called <strong>runt page</strong> (an underdeveloped small page);</li>
+<li>a single I/O on cloud storage has fixed overhead (latency, per-request billing, throughput floor), so reading pages of a few KB is extremely uneconomical, and sequential scans degenerate into a massive number of small requests.</li>
+</ul>
+<p>Thus a dilemma arises:</p>
+<ul>
+<li><strong>Small row group →</strong> few rows; a narrow column&rsquo;s entire chunk is only tens or even a few KB, and cutting pages out of it yields runt pages;</li>
+<li><strong>Large row group →</strong> to accumulate enough bytes for narrow columns, the row count must grow, and the wide column&rsquo;s chunk inflates by the same multiple, which the write side must buffer for the whole group.</li>
+</ul>
+<p>No matter how you tune it, the demands of narrow and wide columns are tied to the same row count.</p>
+<h4 class="heading" id="lances-approach">
+  Lance&rsquo;s Approach
+  <a class="anchor" href="#lances-approach">#</a>
+</h4>
+<p>For the reasons above, Lance removes the row group and keeps only the &ldquo;page&rdquo;: each column is paginated independently, each page stores data of a single column, and the page size is computed from the column&rsquo;s own byte budget — by default the writer cuts a page after accumulating about 8 MiB per column (<code>data_cache_bytes</code> is tunable), completely independent of other columns. Only then can Lance support <strong>partial page reads</strong>:</p>
+<ul>
+<li>Each page records the row number of its first row (<code>priority</code>), so reading a row range first locates the page;</li>
+<li>intra-page encodings (MiniBlock / FullZip / Sparse) allow decoding to start from the middle of a page;</li>
+<li>the metadata gives precise buffer offsets/sizes, so a single range GET suffices.</li>
+</ul>
+<h3 class="heading" id="optimizing-random-access">
+  Optimizing Random Access
+  <a class="anchor" href="#optimizing-random-access">#</a>
+</h3>
+<p>Lance&rsquo;s random access capability is built on &ldquo;locatability within a page&rdquo;. Let&rsquo;s first look at the role removing the row group plays here, then at several mechanisms inside the page.</p>
+<h4 class="heading" id="removing-the-row-group-making-large-pages-and-small-point-lookup-reads-no-longer-mutually-exclusive">
+  Removing the Row Group: Making &ldquo;Large Pages&rdquo; and &ldquo;Small Point-Lookup Reads&rdquo; No Longer Mutually Exclusive
+  <a class="anchor" href="#removing-the-row-group-making-large-pages-and-small-point-lookup-reads-no-longer-mutually-exclusive">#</a>
+</h4>
+<p>A point lookup never reads the entire chunk, but a page: it locates the page by row number in the column metadata, reads about one page&rsquo;s worth of bytes, and decompresses it. How large the chunk is does not affect the bytes read in this operation.</p>
+<p>What truly determines the read size of a point lookup is the <strong>page size</strong>. And in Parquet, the page is simultaneously the encoding unit, the compression unit, and the I/O unit — all three are locked together:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Parquet: minimum point-lookup read = page size
+</span></span><span class="line"><span class="cl">        to read less per point lookup → pages must be small
+</span></span><span class="line"><span class="cl">        smaller pages → smaller compression window, higher page-header share → worse sequential scans
+</span></span><span class="line"><span class="cl">        so a compromise is inevitable, typically 1 MB
+</span></span></code></pre></div><p>In other words, Parquet&rsquo;s lower bound of point-lookup amplification is pinned at the 1 MB level by &ldquo;compression ratio&rdquo;; pushing it further down would make sequential scans pay the price.</p>
+<p>And the row group makes this constraint even harder to bypass. chunk size = row count × the column&rsquo;s per-row width, and all columns in the same row group have exactly the same row count, so a narrow column&rsquo;s chunk can be only a few hundredths of a wide column&rsquo;s:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">128 MB row group ≈ 32K rows
+</span></span><span class="line"><span class="cl">→ embedding chunk ≈ 128 MB, id chunk ≈ 256 KB
+</span></span><span class="line"><span class="cl">→ page size cannot exceed chunk size: the narrow column cannot even fit a 1 MB page
+</span></span><span class="line"><span class="cl">→ to give the narrow column large pages too, the row group must take more rows
+</span></span><span class="line"><span class="cl">→ the wide column&#39;s chunk inflates by the same factor
+</span></span></code></pre></div><p>In other words, the page size — a parameter that should be decided per column — is forced to compromise on the single number of &ldquo;rows per group&rdquo;.</p>
+<p>After Lance removes the row group, the page size can be determined purely by I/O economics and independently per column, and the point-lookup granularity no longer equals the page size:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance: page  ≈ 8 MB     → sequential scans amortize I/O and metadata overhead
+</span></span><span class="line"><span class="cl">       chunk ≈ 4 KB     → point lookups read only the hit chunk
+</span></span></code></pre></div><p>Large pages do not prevent point lookups from reading little, and the compression window of a chunk is not so small as to hurt the compression ratio. The role of removing the row group here is to lift the constraint that &ldquo;the page size must also serve random access&rdquo;.</p>
+<p>A side benefit is that each column&rsquo;s page count is completely independent (column A has 3 pages, column B has 17 pages, column C has 1 page): narrow columns no longer have to be squeezed into runt pages to accommodate wide columns, and wide columns are no longer size-limited to accommodate narrow ones.</p>
+<p>What compresses the point-lookup read from 1 MB to 4 KB is the chunk index in the next section; removing the row group makes &ldquo;large pages + small chunks&rdquo; possible at the same time. Only with both combined do we get the numbers in the point-lookup comparison later.</p>
+<h4 class="heading" id="pagepriority-turns-row--page-into-a-binary-search">
+  Page.priority Turns &ldquo;Row → Page&rdquo; into a Binary Search
+  <a class="anchor" href="#pagepriority-turns-row--page-into-a-binary-search">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-protobuf" data-lang="protobuf"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">Page</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint64</span> <span class="n">length</span> <span class="o">=</span> <span class="mi">3</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint64</span> <span class="n">priority</span> <span class="o">=</span> <span class="mi">5</span><span class="p">;</span>   <span class="c1">// row number of the first row in this page
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>The page table is naturally ordered by priority, so a single binary search with <code>partition_point</code> finds the intersecting page.</p>
+<p>Parquet either relies on the optional OffsetIndex or scans the variable-length Thrift page headers from the beginning.</p>
+<h4 class="heading" id="splitting-chunks-inside-the-page-buffer-0">
+  Splitting Chunks Inside the Page: Buffer 0
+  <a class="anchor" href="#splitting-chunks-inside-the-page-buffer-0">#</a>
+</h4>
+<p>A MiniBlock page puts the &ldquo;index&rdquo; and the &ldquo;data&rdquo; in different buffers (with a dictionary or list, there are additional buffers such as the dictionary and the rep index):</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">buffer 0  one 2–4 byte index word per chunk
+</span></span><span class="line"><span class="cl">buffer 1  all chunks packed back to back
+</span></span></code></pre></div><p>The index word encodes two things: how many 8-byte words this chunk occupies, and how many values the chunk contains (expressed as log2):</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">word = ((chunk_bytes / 8 - 1) &lt;&lt; 4) | log2(num_values)
+</span></span></code></pre></div><p>At initialization, the reader loads buffer 0 entirely into memory (each chunk takes only 2–4 bytes), uses a prefix sum to compute which chunk k the r-th row falls into, and then uses <code>chunk_bytes</code> to get its exact byte range in buffer 1 — <strong>at random access time, only that single chunk needs to be read</strong>.</p>
+<p>Whereas a Parquet page is <strong>a single inseparable compressed block</strong>, with no locating structure inside the page.</p>
+<p>The buffer layout of MiniBlock (index, rep/def, and values stored separately) and the exact format of the chunk header are not expanded here.</p>
+<h4 class="heading" id="the-choice-of-compression-encodings-is-constrained-by-locatability">
+  The Choice of Compression Encodings Is Constrained by &ldquo;Locatability&rdquo;
+  <a class="anchor" href="#the-choice-of-compression-encodings-is-constrained-by-locatability">#</a>
+</h4>
+<ul>
+<li>Parquet: can use opaque compressions such as delta / RLE / BSS / whole-block zstd, achieving high compression ratios, at the cost of having to decompress the entire page every time.</li>
+<li>Lance: MiniBlock is chunk-level compression, and RLE / BSS / zstd can still be used within a chunk; but FullZip (a value-level interleaved layout) enforces per-value transparency — after compression, the position of the i-th value must still be computable.</li>
+</ul>
+<p>Therefore Lance&rsquo;s FullZip usually has a lower compression ratio; the compensation is &ldquo;per-value zstd when a single value ≥ 32 KiB&rdquo; — each value is compressed in its own frame, so positions remain computable.</p>
+<h4 class="heading" id="deletions-go-through-bitmaps-not-rewrites">
+  Deletions Go Through Bitmaps, Not Rewrites
+  <a class="anchor" href="#deletions-go-through-bitmaps-not-rewrites">#</a>
+</h4>
+<p>This one goes beyond a single data file and belongs to the dataset-level design, but it directly determines &ldquo;how much deleting a row costs&rdquo;:</p>
+<ul>
+<li>The Parquet format itself has no deletion semantics; deleting a row requires the engine to read-modify-write the entire row group (across columns).</li>
+<li>Lance records deleted rows with bitmaps under <code>_deletions/</code>, leaving the data files untouched. The cost of deleting a row drops from rewriting an entire row group to writing one small file.</li>
+</ul>
+<h4 class="heading" id="metadata-can-be-fetched-per-column">
+  Metadata Can Be Fetched per Column
+  <a class="anchor" href="#metadata-can-be-fetched-per-column">#</a>
+</h4>
+<ul>
+<li>Parquet: all metadata is concentrated in the Footer, which must be read in full when opening the file; its size is O(row_groups × columns).</li>
+<li>Lance: metadata is scattered across the CMO / GBO, 16 bytes per column, and only the metadata of projected columns needs to be read — with wide tables and narrow projections, the difference in file-open cost is significant.</li>
+</ul>
+<h4 class="heading" id="a-point-lookup-comparison">
+  A Point-Lookup Comparison
+  <a class="anchor" href="#a-point-lookup-comparison">#</a>
+</h4>
+<p>Based on the data file structures of Parquet and Lance, the flow of a point lookup compares as follows:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Parquet:
+</span></span><span class="line"><span class="cl">  read the footer (a few MB)
+</span></span><span class="line"><span class="cl">  → locate the row group
+</span></span><span class="line"><span class="cl">  → read the dictionary page
+</span></span><span class="line"><span class="cl">  → scan page headers or consult the OffsetIndex
+</span></span><span class="line"><span class="cl">  → read a 1 MB page
+</span></span><span class="line"><span class="cl">  → decompress the whole page
+</span></span><span class="line"><span class="cl">  → decode levels to walk to the target row
+</span></span><span class="line"><span class="cl">  → fetch 200 B          read amplification ≈ 5000x
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">Lance:
+</span></span><span class="line"><span class="cl">  look up the manifest for fragment → file (0 I/O)
+</span></span><span class="line"><span class="cl">  → Page.priority binary search (in memory)
+</span></span><span class="line"><span class="cl">  → consult buffer 0 (already cached at initialization)
+</span></span><span class="line"><span class="cl">  → read the hit chunk (~4 KiB)
+</span></span><span class="line"><span class="cl">  fetch 200 B            read amplification ≈ 20x
+</span></span></code></pre></div><p>Lance&rsquo;s read amplification has not disappeared; it has only shrunk from &ldquo;a whole 1 MB page&rdquo; to &ldquo;one 4 KiB chunk&rdquo;. What really needs attention is not making the chunk too large — this is also why MiniBlock keeps chunks within 32 KiB.</p>
+<p>The characteristics of the two:</p>
+<ul>
+<li>Parquet&rsquo;s random access is &ldquo;locate the page first, then decompress the whole page&rdquo;;</li>
+<li>Lance&rsquo;s random access is &ldquo;locate the byte range layer by layer, and read only the small hit chunk&rdquo;.</li>
+</ul>
+<h4 class="heading" id="the-costs">
+  The Costs
+  <a class="anchor" href="#the-costs">#</a>
+</h4>
+<p>Lance is not &ldquo;strictly better&rdquo;; it &ldquo;trades for a different set of costs&rdquo;:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Cost</th>
+          <th>Description</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Lower compression ratio</td>
+          <td>FullZip must stay transparent; no delta / whole-block zstd</td>
+      </tr>
+      <tr>
+          <td>More complex metadata</td>
+          <td>multiple layers: CMO / GBO / PageInfo / ChunkIndex / rep index</td>
+      </tr>
+      <tr>
+          <td>More complex scheduling</td>
+          <td>requires its own FieldScheduler / PageScheduler</td>
+      </tr>
+      <tr>
+          <td>Slightly slower sequential scans</td>
+          <td>fragmented decompression granularity (4 KiB vs 1 MB), fewer large-block SIMD opportunities</td>
+      </tr>
+      <tr>
+          <td>Extra file types</td>
+          <td><code>_deletions/</code>, <code>_indices/</code></td>
+      </tr>
+  </tbody>
+</table>
+<h4 class="heading" id="summary-1">
+  Summary
+  <a class="anchor" href="#summary-1">#</a>
+</h4>
+<p>Putting the two structures side by side, the difference comes down to one sentence:</p>
+<ul>
+<li>Parquet: row group → column chunk → page (not locatable within a page)</li>
+<li>Lance  : column → page → buffer (locatable down to the chunk within a page)</li>
+</ul>
+<p>Lance removes the cross-column shared row group, letting each column paginate by its own byte budget; then, inside the page, it uses the chunk index in buffer 0 to bring random access down to concrete byte ranges.</p>
+<p>The two sides are two different trade-offs, with no absolute winner:</p>
+<ul>
+<li>Parquet trades read amplification for compression ratio and sequential throughput;</li>
+<li>Lance trades metadata complexity and compression ratio for fewer bytes per random access.</li>
+</ul>
+<p>A rough criterion is the hit ratio:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">hit ratio &gt; 5%–10%  → sequential scan, Parquet wins
+</span></span><span class="line"><span class="cl">hit ratio &lt; 1%      → random access, Lance wins
+</span></span></code></pre></div><p>The three intra-page layouts (MiniBlock, FullZip, Sparse) have many details and will be expanded in separate later articles.</p>
+<h2 class="heading" id="references">
+  References
+  <a class="anchor" href="#references">#</a>
+</h2>
+<ul>
+<li><a href="https://huggingface.co/buckets/cfahlgren1/technical-manuals/tree/Parquet-Technical-Manual.pdf">Parquet-Technical-Manual</a></li>
+<li><a href="https://parquet.apache.org/docs/file-format/">File Format | Parquet</a></li>
+<li><a href="https://arxiv.org/abs/2504.15247">[2504.15247] Lance: Efficient Random Access in Columnar Storage through Adaptive Structural Encodings</a></li>
+</ul>
+
+    
+    
+    <script src="https://giscus.app/client.js"
+        data-repo="lichuang/lichuang.github.io"
+        data-repo-id="MDEwOlJlcG9zaXRvcnkxNDk2MzEzMjU="
+        data-category=""
+        data-category-id="DIC_kwDOCOsxXc4Crotc"
+        data-mapping="pathname"
+        data-strict="0"
+        data-reactions-enabled="1"
+        data-emit-metadata="0"
+        data-input-position="top"
+        data-theme="light"
+        data-lang="en"
+        data-loading="lazy"
+        crossorigin="anonymous"
+        async>
+</script>
+
+    
+    
+  </div>
+
+  
+
+  
+
+  
+
+
+  
+
+  
+
+  
+
+</div>
+
+
+    </main>
+  </div>
+
+  <aside class="book-promo" aria-label="Book promotion">
+  
+  <h2>My book</h2>
+  <a href="https://leanpub.com/distributed-system-illustrated" target="_blank" rel="noopener noreferrer">
+    <img src="/media/dist-system-en/book-cover.png"
+         srcset="/media/dist-system-en/book-cover.png 1x, /media/dist-system-en/book-cover-2x.png 2x"
+         alt="Book cover of Distributed System Illustrated: A Visual Guide for Engineers by Lichuang"
+         width="320"
+         height="414"
+         loading="lazy"
+         decoding="async">
+  </a>
+  <p>My book,
+    <a href="https://leanpub.com/distributed-system-illustrated" target="_blank" rel="noopener noreferrer">
+      <em>Distributed System Illustrated</em>
+    </a>,
+    explains distributed systems through clear diagrams — from clocks and CAP to Paxos, Raft, and distributed transactions.
+  </p>
+  <p>Read the <a href="https://www.codedump.info/dist-system-en">online edition</a> for free.</p>
+  
+</aside>
+
+
+  <footer>
+    <div class="footer-social-icons">
+
+    <a href="https://github.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Github">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>GitHub</title><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+    </a>
+    <a href="https://x.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Twitter">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Twitter</title><path d="m 20.808145,8.2320672 c 0.0097,0.2043875 0.0097,0.418508 0.0097,0.632628 0,6.2873468 -4.788505,13.5285018 -13.5285014,13.5285018 v 0 c -2.5791818,0 -5.1096931,-0.759154 -7.28982572375,-2.141201 0.37957667375,0.04867 0.75915336375,0.06813 1.12899732375,0.06813 2.1412017,0 4.224007,-0.720223 5.9077703,-2.043875 -2.0341418,0 -3.8152323,-1.362583 -4.4381274,-3.30913 0.7104897,0.136259 1.4501775,0.10706 2.1412018,-0.08759 -2.209331,-0.447712 -3.80549947,-2.384527 -3.80549947,-4.632788 v -0.0584 C 1.5957264,10.558191 2.3354143,10.782044 3.0945676,10.811242 1.206417,8.1542054 0.63218569,4.971601 2.4035435,2.4800207 c 2.4039856,2.9684842 5.9661667,4.7787731 9.7911305,4.9734277 -0.379576,-1.654565 0.136259,-3.3869919 1.372317,-4.5451873 1.927081,-1.8102888 4.953962,-1.7226943 6.754518,0.2043873 1.0706,-0.2141202 2.092538,-0.6131622 3.036613,-1.1581954 -0.360111,1.1095318 -1.109532,2.0536071 -2.102271,2.6570367 0.953808,-0.1167928 1.868685,-0.369844 2.744631,-0.7786188 -0.64236,0.9635408 -1.450177,1.8005561 -2.38452,2.4818475 z"/></svg>
+    </a>
+    <a href="https://www.douban.com/people/Lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Douban">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Douban</title><path d="M.51 3.06h22.98V.755H.51V3.06Zm20.976 2.537v9.608h-2.137l-1.669 5.76H24v2.28H0v-2.28h6.32l-1.67-5.76H2.515V5.597h18.972Zm-5.066 9.608H7.58l1.67 5.76h5.501l1.67-5.76ZM18.367 7.9H5.634v5.025h12.733V7.9Z"/></svg>
+    </a>
+    <a href="https://t.me/codedump_notes" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Telegram">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Telegram</title><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+    </a>
+
+
+
+
+
+
+
+<div class="text-center">
+    <p class="text-sm text-tertiary-text"> @2018 codedump <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener noreferrer" target="_blank">CC BY-SA</a>Powered by<a href="https://gohugo.io/">Hugo</a>and<a href="https://github.com/tomfran/typo">typo</a>
+
+Also translated in 
+    
+     <a href="/zh/post/20261121-lance-2/">中文 </a>
+    
+
+</div>
+
+</div>
+
+  </footer>
+
+  
+  <link rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.css">
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js"></script>
+
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body);"></script>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false }
+      ]
+    });
+  });
+</script>
+  
+
+</body>
+
+<script src="/js/theme-switch.js"></script>
+<script defer src="/js/copy-code.js"></script>
+</html>
