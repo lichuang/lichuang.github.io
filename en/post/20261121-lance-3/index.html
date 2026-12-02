@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en"
+  dir="ltr">
+
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+
+
+
+
+
+<link rel="icon" type="image/ico" href="https://www.codedump.info//favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="https://www.codedump.info//favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="https://www.codedump.info//favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://www.codedump.info//android-chrome-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://www.codedump.info//apple-touch-icon.png">
+
+<meta name="description" content="A breakdown of Lance&#39;s adaptive intra-page layouts: MiniBlock, FullZip, Constant, Blob, and Sparse, along with their respective buffer structures."/>
+
+
+
+<title>
+    
+    Understanding Lance (3): Intra-Page Layout | codedump notes
+    
+</title>
+
+<link rel="canonical" href="https://www.codedump.info/en/post/20261121-lance-3/"/>
+
+
+
+<link rel="alternate" hreflang="zh" href="https://www.codedump.info/zh/post/20261121-lance-3/"/>
+
+<link rel="alternate" hreflang="x-default" href="https://www.codedump.info/en/post/20261121-lance-3/"/>
+
+
+<meta property="og:url" content="https://www.codedump.info/en/post/20261121-lance-3/">
+  <meta property="og:site_name" content="codedump notes">
+  <meta property="og:title" content="Understanding Lance (3): Intra-Page Layout">
+  <meta property="og:description" content="A breakdown of Lance&#39;s adaptive intra-page layouts: MiniBlock, FullZip, Constant, Blob, and Sparse, along with their respective buffer structures.">
+  <meta property="og:locale" content="en">
+  <meta property="og:type" content="article">
+    <meta property="article:section" content="post">
+    <meta property="article:published_time" content="2026-11-28T20:01:20+08:00">
+    <meta property="article:modified_time" content="2026-11-28T20:01:20+08:00">
+    <meta property="article:tag" content="Storage">
+    <meta property="article:tag" content="Storage Engine">
+    <meta property="article:tag" content="Lance">
+    <meta property="article:tag" content="Columnar Storage">
+    <meta property="article:tag" content="Object Storage">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<link rel="stylesheet" href="/assets/combined.min.19d662b4e17ac9fb07d41ee04a5cc2a6751fbb5d34bc78e40227d0c9bccf7a64.css" media="all">
+
+
+
+
+
+
+
+
+
+</head>
+
+
+
+
+
+
+
+<body class="typo">
+
+  <div class="content">
+    <header>
+      
+
+<div class="header">
+
+    
+
+    <h1 class="header-title">
+        <a href="https://www.codedump.info/">codedump notes</a>
+    </h1>
+
+    <div class="flex">
+        
+
+        
+        
+      
+        <p class="small ">
+            <a href="/" >
+                Home
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/zh" >
+                中文
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-en" >
+                Distributed-System-Illustrated
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-cn" >
+                图解分布式系统原理
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/en/page/about-en/" >
+                About
+            </a>
+        </p>
+        
+        
+    </div>
+
+    
+
+</div>
+
+    </header>
+
+    <main class="main">
+      
+
+
+
+
+<div class="breadcrumbs"><a href="/en/">Home</a><span class="breadcrumbs-separator">/</span><a href="/en/post/">Posts</a><span class="breadcrumbs-separator">/</span>
+        <a href="/en/post/20261121-lance-3/">Understanding Lance (3): Intra-Page Layout</a></div>
+
+
+<div >
+
+  <div class="single-intro-container">
+
+    
+
+    <h1 class="single-title">Understanding Lance (3): Intra-Page Layout</h1>
+    
+
+    
+
+    <p class="single-readtime">
+      
+      
+      
+      <time datetime="2026-11-28T20:01:20&#43;08:00">November 28, 2026</time>
+      
+
+      
+    </p>
+
+  </div>
+
+  
+
+  
+  
+
+  <div class="single-tags">
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/storage/">#Storage</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/storage-engine/">#Storage Engine</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/lance/">#Lance</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/columnar-storage/">#Columnar Storage</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/object-storage/">#Object Storage</a>
+    </span>
+    
+    
+  </div>
+
+  
+  
+
+  
+
+  
+  <aside class="toc">
+    <p><strong>Table of contents</strong></p>
+    <nav id="TableOfContents">
+  <ul>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#miniblock">MiniBlock</a>
+      <ul>
+        <li><a href="#metadata-index-table">metadata index table</a></li>
+        <li><a href="#data-region">Data region</a></li>
+        <li><a href="#example">Example</a></li>
+      </ul>
+    </li>
+    <li><a href="#fullzip">FullZip</a>
+      <ul>
+        <li><a href="#overall-layout">Overall layout</a></li>
+        <li><a href="#item-by-item-layout-of-the-data-buffer">Item-by-item layout of the data buffer</a></li>
+        <li><a href="#rep-index">rep index</a></li>
+        <li><a href="#summary">Summary</a></li>
+        <li><a href="#write-flow">Write flow</a></li>
+        <li><a href="#read-strategies">Read strategies</a></li>
+        <li><a href="#example-1">Example</a>
+          <ul>
+            <li><a href="#schema-and-data">Schema and data</a></li>
+            <li><a href="#repdef-layers">rep/def layers</a></li>
+            <li><a href="#level-entries">level entries</a></li>
+            <li><a href="#data-buffer">data buffer</a></li>
+            <li><a href="#rep-index-1">rep index</a></li>
+            <li><a href="#random-read">Random read</a></li>
+            <li><a href="#protobuf">Protobuf</a></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><a href="#constant">Constant</a></li>
+    <li><a href="#blob">Blob</a></li>
+    <li><a href="#sparse">Sparse</a>
+      <ul>
+        <li><a href="#overall-layout-1">Overall layout</a></li>
+        <li><a href="#structure-layers-described-by-domains">Structure layers described by &ldquo;domains&rdquo;</a></li>
+        <li><a href="#difference-from-miniblock">Difference from MiniBlock</a></li>
+      </ul>
+    </li>
+    <li><a href="#comparison-of-the-five-layouts">Comparison of the five layouts</a></li>
+  </ul>
+</nav>
+  </aside>
+  
+
+  
+
+  <div class="single-content">
+    <h2 class="heading" id="overview">
+  Overview
+  <a class="anchor" href="#overview">#</a>
+</h2>
+<p>In the previous article we took a detailed look at the design of Lance data files, but did not yet explain the layout of the data within a page. In Lance, <code>one page = a set of buffers + a PageLayout description</code>. Buffers are just bytes; the layout tells the reader <strong>how to interpret this pile of buffers</strong>.</p>
+<p>Recall that <code>ColumnMetadata</code> stores the metadata of a column, and its <code>pages</code> field holds the per-page information:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">ColumnMetadata
+</span></span><span class="line"><span class="cl">└─ pages: [
+</span></span><span class="line"><span class="cl">     Page {
+</span></span><span class="line"><span class="cl">       buffer_offsets: [u64, u64, ...]      ← absolute file offset of each buffer
+</span></span><span class="line"><span class="cl">       buffer_sizes:   [u64, u64, ...]      ← length of each buffer
+</span></span><span class="line"><span class="cl">       length:         u64                  ← number of top-level rows in this page
+</span></span><span class="line"><span class="cl">       encoding:       PageLayout           ← ★ intra-page layout
+</span></span><span class="line"><span class="cl">       priority:       u64                  ← row number of the first row in this page
+</span></span><span class="line"><span class="cl">     }
+</span></span><span class="line"><span class="cl">   ]
+</span></span></code></pre></div><p>As you can see, the number and meaning of the buffers are not fixed; they are entirely determined by the encoding. So &ldquo;intra-page layout&rdquo; essentially answers two questions:</p>
+<ol>
+<li>How many buffers does this page have?</li>
+<li>What is the i-th buffer?</li>
+</ol>
+<p><code>PageLayout</code> here is a <code>oneof</code> with five variants:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-proto" data-lang="proto"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">PageLayout</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">oneof</span> <span class="n">layout</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">MiniBlockLayout</span> <span class="n">mini_block_layout</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">ConstantLayout</span>  <span class="n">constant_layout</span>   <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">FullZipLayout</span>   <span class="n">full_zip_layout</span>   <span class="o">=</span> <span class="mi">3</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">BlobLayout</span>      <span class="n">blob_layout</span>       <span class="o">=</span> <span class="mi">4</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">SparseLayout</span>    <span class="n">sparse_layout</span>     <span class="o">=</span> <span class="mi">5</span><span class="p">;</span>   <span class="c1">// 2.3+
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>In the previous article on the Parquet file structure, we mentioned its drawback: multiple columns belonging to the same row group are forcibly bound to the same number of rows. Imagine a row group with two columns: one is fixed-width narrow data such as int32, the other is potentially very long wide data such as string. A row group is split by a byte budget, but the number of rows it covers is determined by the width of an entire row, and all columns share this single row count — so the row count is bound by the widest column in the row group. This creates two problems:</p>
+<ul>
+<li>small row group → few rows, and an entire chunk of a narrow column ends up at tens of KB or even a few KB; splitting it further into pages produces runt pages;</li>
+<li>large row group → to accumulate enough bytes for narrow columns, the row count must grow, while the chunks of wide columns inflate multiplicatively, and the write side has to buffer the whole group.</li>
+</ul>
+<p>In addition to removing the row group, Lance&rsquo;s design provides adaptive intra-page layouts for different types of columns. Specifically:</p>
+<ul>
+<li>all values constant or all null: Constant</li>
+<li>max single-value length &lt; 256 bytes: MiniBlock</li>
+<li>otherwise (large values): FullZip</li>
+<li>huge binary (written to an out-of-line region): Blob (with another Layout nested inside)</li>
+<li>2.3+ and the structural budget is tight: Sparse (can also be requested explicitly)</li>
+</ul>
+<h2 class="heading" id="miniblock">
+  MiniBlock
+  <a class="anchor" href="#miniblock">#</a>
+</h2>
+<p>The page structure of MiniBlock is roughly:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Page (a logical container; it does not correspond to a contiguous run of bytes)
+</span></span><span class="line"><span class="cl">├─ Buffer 0: chunk metadata (pure index, 2 or 4 bytes per chunk)
+</span></span><span class="line"><span class="cl">├─ Buffer 1: chunk data region (a flat run of bytes with all chunks back to back)
+</span></span><span class="line"><span class="cl">│   ├─ chunk 0 (mini-block, an independent compression/decoding unit)
+</span></span><span class="line"><span class="cl">│   │   ├─ header (num_levels, optional rep/def sizes, sizes of each value buffer)
+</span></span><span class="line"><span class="cl">│   │   ├─ rep buffer              optional, only present when num_levels &gt; 0
+</span></span><span class="line"><span class="cl">│   │   ├─ def buffer              optional
+</span></span><span class="line"><span class="cl">│   │   └─ value buffers 0..N      num_buffers of them, excluding rep/def
+</span></span><span class="line"><span class="cl">│   ├─ chunk 1
+</span></span><span class="line"><span class="cl">│   └─ ...
+</span></span><span class="line"><span class="cl">├─ Buffer 2: dictionary            optional
+</span></span><span class="line"><span class="cl">└─ Buffer 2 or 3: repetition index optional, always the last buffer
+</span></span></code></pre></div><h3 class="heading" id="metadata-index-table">
+  metadata index table
+  <a class="anchor" href="#metadata-index-table">#</a>
+</h3>
+<p>The index table is fixed at buffer 0 of a MiniBlock page.</p>
+<p>Page buffer 0 (metadata)</p>
+<pre tabindex="0"><code>┌──────────────┬──────────────┬─────┬──────────────┐
+│ word[0]      │ word[1]      │ ... │ word[N-1]    │
+│ 2B/4B LE     │              │     │              │
+└──────────────┴──────────────┴─────┴──────────────┘
+    chunk 0        chunk 1             chunk N-1
+</code></pre><ul>
+<li>Word width: 2 bytes in v2.1, 4 bytes in v2.2/v2.3; words are stored little-endian.</li>
+<li>The chunk count N = Page.buffer_sizes[0] / word_size; the count is not stored separately.</li>
+<li>This buffer contains no internal padding; buffer_sizes[0] is exactly N × word_size.</li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance 2.1 (u16, 2 bytes)
+</span></span><span class="line"><span class="cl">      15                                     4 3                0
+</span></span><span class="line"><span class="cl">     ┌────────────────────────────────────────┬──────────────────┐
+</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1 (12 bit)      │ log2(num_values) │
+</span></span><span class="line"><span class="cl">     └────────────────────────────────────────┴──────────────────┘
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">Lance 2.2+ (u32, 4 bytes)
+</span></span><span class="line"><span class="cl">      31                                     4 3                0
+</span></span><span class="line"><span class="cl">     ┌────────────────────────────────────────┬──────────────────┐
+</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1 (28 bit)      │ log2(num_values) │
+</span></span><span class="line"><span class="cl">     └────────────────────────────────────────┴──────────────────┘
+</span></span></code></pre></div><p>Parsing formula:</p>
+<pre tabindex="0"><code>chunk_bytes = ((word &gt;&gt; 4) + 1) * 8
+log         =  word &amp; 0x0F
+</code></pre><ul>
+<li>chunk_bytes is the byte size of the entire chunk, including the header, padding, and the rep/def/value payload.</li>
+<li>Because every section is 8B-aligned, this is stored as &ldquo;number of 8B words - 1&rdquo;; the -1 lets 12 bits represent 32 KiB (4096 8B words).</li>
+<li>log is log2(num_values); in non-final chunks the value count is 1 &laquo; log; the final chunk has log = 0, and its value count is derived from num_items minus the sum of the preceding chunks.</li>
+</ul>
+<p>Formula:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">word = ((chunk_bytes / 8 - 1) &lt;&lt; 4) | log2(num_values)
+</span></span></code></pre></div><p>Offsets are not stored in the metadata; the reader reconstructs each chunk&rsquo;s byte size from buffer 0, then uses a prefix sum to compute each chunk&rsquo;s relative position in buffer 1:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">chunk_start[0]   = 0
+</span></span><span class="line"><span class="cl">chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">absolute file offset of a chunk = start of buffer 1 + chunk_start[k]
+</span></span></code></pre></div><p>The prefix sum is computed once at initialization; afterwards, fetching a start by k is O(1), and finding k by row number is a binary search, O(log N). The whole process only depends on buffer 0 — buffer 1 does not need to be read.</p>
+<h3 class="heading" id="data-region">
+  Data region
+  <a class="anchor" href="#data-region">#</a>
+</h3>
+<p>Here is the full layout of a chunk in the data region:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">chunk start (8B aligned)
+</span></span><span class="line"><span class="cl">┌──────────────────────────────────────────────────┐
+</span></span><span class="line"><span class="cl">├────────────── header  fixed fields ──────────────┤
+</span></span><span class="line"><span class="cl">│  u16 num_levels                                  │
+</span></span><span class="line"><span class="cl">│  u16 rep_size             [optional]             │
+</span></span><span class="line"><span class="cl">│  u16 def_size             [optional]             │
+</span></span><span class="line"><span class="cl">│  u16/u32 value_size[0..N-1]                      │
+</span></span><span class="line"><span class="cl">├───────────────── padding to 8B ──────────────────┤
+</span></span><span class="line"><span class="cl">│                                                  │
+</span></span><span class="line"><span class="cl">├─────────────── payload  raw bytes ───────────────┤
+</span></span><span class="line"><span class="cl">│  rep buffer               [rep_size bytes]       │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  def buffer               [def_size bytes]       │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  value buffer 0           [value_size[0] bytes]  │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  value buffer 1           [value_size[1] bytes]  │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  ...                                             │
+</span></span><span class="line"><span class="cl">└──────────────────────────────────────────────────┘
+</span></span></code></pre></div><p>The structure of each part is described below:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Field</th>
+          <th>Width</th>
+          <th>When present</th>
+          <th>Meaning</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td><code>num_levels</code></td>
+          <td>u16, always</td>
+          <td>always</td>
+          <td>the <strong>number of rep/def entries</strong> in this chunk (not the number of buffers, nor the &ldquo;number of levels&rdquo;)</td>
+      </tr>
+      <tr>
+          <td><code>rep_size</code></td>
+          <td>u16</td>
+          <td><code>layout.rep_compression</code> present</td>
+          <td>compressed byte size of the rep buffer</td>
+      </tr>
+      <tr>
+          <td><code>def_size</code></td>
+          <td>u16</td>
+          <td><code>layout.def_compression</code> present</td>
+          <td>compressed byte size of the def buffer</td>
+      </tr>
+      <tr>
+          <td><code>value_size[i]</code></td>
+          <td>u16 / u32</td>
+          <td>always, <code>layout.num_buffers</code> of them</td>
+          <td>byte size of the i-th value buffer</td>
+      </tr>
+  </tbody>
+</table>
+<p>Notes:</p>
+<ul>
+<li><code>num_levels = 0</code> means there is no rep/def;</li>
+<li><code>num_levels</code> is the <strong>number of rep/def entries</strong>: without nesting it happens to equal the item count; with lists the entry count ≥ item count (an empty list occupies one entry in the level stream but produces no item);</li>
+<li>the real item count is in <code>MiniBlockLayout.num_items</code>, and the row count in <code>Page.length</code>; the three need not be equal;</li>
+<li><code>rep_size</code> / <code>def_size</code> are <strong>always u16</strong>, even when v2.2 uses u32 value sizes;</li>
+<li><code>num_buffers</code> is <strong>not written in the chunk</strong>; it comes from <code>MiniBlockLayout</code>.</li>
+</ul>
+<h3 class="heading" id="example">
+  Example
+  <a class="anchor" href="#example">#</a>
+</h3>
+<p>Suppose a column has a page with 2524 int32 values, split into 3 chunks. Its actual form in the file looks like this:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">file bytes
+</span></span><span class="line"><span class="cl">        │
+</span></span><span class="line"><span class="cl">65536 ──┼──┐
+</span></span><span class="line"><span class="cl">        │  │ buffer 0 (6 bytes)
+</span></span><span class="line"><span class="cl">        │  │ ┌────────┬────────┬────────┐
+</span></span><span class="line"><span class="cl">        │  │ │ u16    │ u16    │ u16    │
+</span></span><span class="line"><span class="cl">        │  │ │ 0x200A │ 0x200A │ 0x0EE0 │
+</span></span><span class="line"><span class="cl">        │  │ └────────┴────────┴────────┘
+</span></span><span class="line"><span class="cl">65542 ──┼──┘
+</span></span><span class="line"><span class="cl">        │      ← 58 bytes of gap here (alignment padding, belongs to no buffer)
+</span></span><span class="line"><span class="cl">65600 ──┼──┐
+</span></span><span class="line"><span class="cl">        │  │ buffer 1 (10120 bytes)
+</span></span><span class="line"><span class="cl">        │  │
+</span></span><span class="line"><span class="cl">        │  │ ┌────────────────────────────┐
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 0  [65600, 69704)    │   4104 B
+</span></span><span class="line"><span class="cl">        │  │ ├────────────────────────────┤
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 1  [69704, 73808)    │   4104 B
+</span></span><span class="line"><span class="cl">        │  │ ├────────────────────────────┤
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 2  [73808, 75720)    │   1912 B
+</span></span><span class="line"><span class="cl">        │  │ └────────────────────────────┘
+</span></span><span class="line"><span class="cl">75720 ──┼──┘
+</span></span><span class="line"><span class="cl">        │
+</span></span></code></pre></div><p>To read the 1500th value (its relative position within the page), the flow is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1. consult buffer 0 (already in memory)
+</span></span><span class="line"><span class="cl">     0x200A → chunk 0 has 1024 values
+</span></span><span class="line"><span class="cl">     0x200A → chunk 1 has 1024 values
+</span></span><span class="line"><span class="cl">     cumulative 2048 &gt; 1500, so the target is in chunk 1
+</span></span><span class="line"><span class="cl">2. compute the file offset of chunk 1: 65600 + 4104 = 69704
+</span></span><span class="line"><span class="cl">3. read the file at [69704, 73808) — the only disk I/O in the whole flow
+</span></span><span class="line"><span class="cl">4. decode chunk 1&#39;s header to get the value buffer start (after the 8-byte header + padding)
+</span></span><span class="line"><span class="cl">5. decompress the value buffer and take value #(1500 - 1024) = 476
+</span></span></code></pre></div><p>The responsibilities of the three layers are clear at a glance:</p>
+<ul>
+<li>buffer 0: holds the metadata, telling you &ldquo;which chunk to go to&rdquo;</li>
+<li>buffer 1: carries the bytes of all chunks</li>
+<li>chunk: tells you &ldquo;how to decode these 4 KiB&rdquo;</li>
+</ul>
+<p>Note that to keep the description simple, the case where a rep index exists is omitted here; it will be covered in the FullZip section.</p>
+<h2 class="heading" id="fullzip">
+  FullZip
+  <a class="anchor" href="#fullzip">#</a>
+</h2>
+<p>MiniBlock&rsquo;s chunk headers, metadata index words, and 8B alignment are a great deal for narrow values; but for wide values (vectors, long strings, large binaries), each chunk can hold only a few values, and the per-chunk overhead ratio is too high.</p>
+<p>FullZip = interleave the control words, lengths, and values of the whole page by item into one contiguous data buffer, plus an optional rep index to locate rows. The difference between the two:</p>
+<ul>
+<li>MiniBlock: page index + per-chunk headers + rep/def/value separated within each chunk</li>
+<li>FullZip  : one control word per item, with the value immediately following</li>
+</ul>
+<p>The choice between MiniBlock and FullZip is an adaptive heuristic:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">max single-value length &lt; 256B  → prefer MiniBlock
+</span></span><span class="line"><span class="cl">otherwise                       → FullZip
+</span></span></code></pre></div><h3 class="heading" id="overall-layout">
+  Overall layout
+  <a class="anchor" href="#overall-layout">#</a>
+</h3>
+<p>A FullZip-encoded page looks like this:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">FullZip page
+</span></span><span class="line"><span class="cl">├─ buffer 0   data         the zipped stream of the whole page
+</span></span><span class="line"><span class="cl">└─ buffer 1   rep index    starting offset of each row (optional)
+</span></span></code></pre></div><p>Notes:</p>
+<ul>
+<li>Page buffers are 64B-aligned (<code>PAGE_BUFFER_ALIGNMENT</code>).</li>
+<li><strong>No padding inside the data buffer</strong>; items are packed byte after byte.</li>
+<li>rep index entries are packed tightly at 1/2/4/8B.</li>
+<li>The file positions/lengths of the two buffers come from <code>ColumnMetadata.Page.buffer_offsets</code> / <code>buffer_sizes</code>; they are not written in <code>FullZipLayout</code>.</li>
+</ul>
+<p>When does a rep index exist:</p>
+<table>
+  <thead>
+      <tr>
+          <th>value type</th>
+          <th>rep index</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>fixed-width flat, no list</td>
+          <td>none</td>
+      </tr>
+      <tr>
+          <td>fixed-width flat, nullable</td>
+          <td>none (but control words exist)</td>
+      </tr>
+      <tr>
+          <td>fixed-width with list</td>
+          <td>yes</td>
+      </tr>
+      <tr>
+          <td>variable-width</td>
+          <td>always</td>
+      </tr>
+  </tbody>
+</table>
+<h3 class="heading" id="item-by-item-layout-of-the-data-buffer">
+  Item-by-item layout of the data buffer
+  <a class="anchor" href="#item-by-item-layout-of-the-data-buffer">#</a>
+</h3>
+<p>As shown below, each item in the data buffer consists of three parts:</p>
+<ul>
+<li>control word: 0 / 1 / 2 / 4 B wide, storing rep and def</li>
+<li>length: the byte length of this value</li>
+<li>value: the data part</li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">          item 0                    item 1
+</span></span><span class="line"><span class="cl">┌────────┬────────┬───────┬────────┬────────┬───────┐
+</span></span><span class="line"><span class="cl">│ ctrl   │ len?   │ value │ ctrl   │ len?   │ value │
+</span></span><span class="line"><span class="cl">└────────┴────────┴───────┴────────┴────────┴───────┘
+</span></span></code></pre></div><p>The detailed rules for the control word:</p>
+<pre tabindex="0"><code>bits_rep = log2_ceil(max_rep)
+bits_def = log2_ceil(max_def)
+total    = bits_rep + bits_def
+</code></pre><p>The bit fields of the control word:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">both rep and def present:
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  ┌────────────────┬────────────────┐
+</span></span><span class="line"><span class="cl">  │ rep (bits_rep) │ def (bits_def) │
+</span></span><span class="line"><span class="cl">  └────────────────┴────────────────┘
+</span></span><span class="line"><span class="cl">  word = (rep &lt;&lt; bits_def) | def
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">rep only:
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  ┌────────────────┐
+</span></span><span class="line"><span class="cl">  │      rep       │
+</span></span><span class="line"><span class="cl">  └────────────────┘
+</span></span><span class="line"><span class="cl">  word = rep
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">def only:
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  ┌────────────────┐
+</span></span><span class="line"><span class="cl">  │      def       │
+</span></span><span class="line"><span class="cl">  └────────────────┘
+</span></span><span class="line"><span class="cl">  word = def
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">neither:
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  no control word is written
+</span></span></code></pre></div><h3 class="heading" id="rep-index">
+  rep index
+  <a class="anchor" href="#rep-index">#</a>
+</h3>
+<p>The layout of the rep index:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[offset_0, offset_1, ..., offset_{rows-1}, offset_rows]
+</span></span></code></pre></div><p>Notes:</p>
+<ul>
+<li>There are <strong><code>rows + 1</code></strong> entries in total.</li>
+<li>The k-th entry = the byte offset, within the data buffer, of the first level entry (control word) of row k.</li>
+<li>The last one is the end offset of the whole page&rsquo;s data buffer.</li>
+<li>Width 1 / 2 / 4 / 8 bytes, little-endian.</li>
+<li>The smallest width that fits the maximum offset is chosen; only byte packing, no general compression.</li>
+</ul>
+<h3 class="heading" id="summary">
+  Summary
+  <a class="anchor" href="#summary">#</a>
+</h3>
+<p>Compared with MiniBlock, FullZip removes chunk grouping and puts all items of a page into a single stream:</p>
+<ul>
+<li>sequential scan → read one contiguous buffer with almost no chunk-level overhead</li>
+<li>random access → requires the rep index to jump to a row</li>
+</ul>
+<h3 class="heading" id="write-flow">
+  Write flow
+  <a class="anchor" href="#write-flow">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">write_full_zip(level_entries, values):
+</span></span><span class="line"><span class="cl">    buf = []
+</span></span><span class="line"><span class="cl">    rep_index = []
+</span></span><span class="line"><span class="cl">    offset = 0
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    for (rep, def) in level_entries:
+</span></span><span class="line"><span class="cl">        append control_word(rep, def) to buf
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">        if is_new_row(rep):
+</span></span><span class="line"><span class="cl">            rep_index.append(offset)      # record the start of this row
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">        if is_visible(def):
+</span></span><span class="line"><span class="cl">            if fixed:
+</span></span><span class="line"><span class="cl">                append value_slot to buf          # written even for null
+</span></span><span class="line"><span class="cl">            else if is_valid(def):
+</span></span><span class="line"><span class="cl">                append length to buf
+</span></span><span class="line"><span class="cl">                append value bytes to buf
+</span></span><span class="line"><span class="cl">            # variable + null: no length/data written
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">        offset = len(buf)
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    rep_index.append(len(buf))            # end of the whole page
+</span></span></code></pre></div><h3 class="heading" id="read-strategies">
+  Read strategies
+  <a class="anchor" href="#read-strategies">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">whole-page read:
+</span></span><span class="line"><span class="cl">  read the entire data buffer directly
+</span></span><span class="line"><span class="cl">  1 IOP in the data phase
+</span></span><span class="line"><span class="cl">  no rep index needed
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">partial-row read, rep index not cached:
+</span></span><span class="line"><span class="cl">  1. read rep_index[row_start] and rep_index[row_end]
+</span></span><span class="line"><span class="cl">  2. read data[a .. b]
+</span></span><span class="line"><span class="cl">  → 2 IOPs
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">partial-row read, rep index cached:
+</span></span><span class="line"><span class="cl">  compute a..b directly, read data
+</span></span><span class="line"><span class="cl">  → 1 IOP
+</span></span></code></pre></div><h3 class="heading" id="example-1">
+  Example
+  <a class="anchor" href="#example-1">#</a>
+</h3>
+<h4 class="heading" id="schema-and-data">
+  Schema and data
+  <a class="anchor" href="#schema-and-data">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">tags: list&lt;item: string&gt;     -- the list itself is non-null but may be empty; items are nullable
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">row 0: [&#34;aaa&#34;, &#34;bb&#34;]
+</span></span><span class="line"><span class="cl">row 1: []
+</span></span><span class="line"><span class="cl">row 2: [&#34;ccc&#34;, null]
+</span></span><span class="line"><span class="cl">row 3: [&#34;dddd&#34;]
+</span></span></code></pre></div><h4 class="heading" id="repdef-layers">
+  rep/def layers
+  <a class="anchor" href="#repdef-layers">#</a>
+</h4>
+<p>leaf-first:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">layers = [NullableItem, EmptyableList]
+</span></span><span class="line"><span class="cl">max_rep = 1
+</span></span><span class="line"><span class="cl">max_def = 2
+</span></span><span class="line"><span class="cl">max_visible_def = 1
+</span></span></code></pre></div><p>So:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">bits_rep = log2_ceil(1) = 1
+</span></span><span class="line"><span class="cl">bits_def = log2_ceil(2) = 2
+</span></span><span class="line"><span class="cl">control word is 1 byte wide
+</span></span><span class="line"><span class="cl">word = (rep &lt;&lt; 2) | def
+</span></span></code></pre></div><h4 class="heading" id="level-entries">
+  level entries
+  <a class="anchor" href="#level-entries">#</a>
+</h4>
+<table>
+  <thead>
+      <tr>
+          <th>entry</th>
+          <th>rep</th>
+          <th>def</th>
+          <th>word</th>
+          <th>meaning</th>
+          <th>written</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>row0 item0</td>
+          <td>1</td>
+          <td>0</td>
+          <td><code>0x04</code></td>
+          <td>new row, valid value</td>
+          <td>ctrl + len + <code>&quot;aaa&quot;</code></td>
+      </tr>
+      <tr>
+          <td>row0 item1</td>
+          <td>0</td>
+          <td>0</td>
+          <td><code>0x00</code></td>
+          <td>same row, valid value</td>
+          <td>ctrl + len + <code>&quot;bb&quot;</code></td>
+      </tr>
+      <tr>
+          <td>row1</td>
+          <td>1</td>
+          <td>2</td>
+          <td><code>0x06</code></td>
+          <td>new row, empty list</td>
+          <td>ctrl only</td>
+      </tr>
+      <tr>
+          <td>row2 item0</td>
+          <td>1</td>
+          <td>0</td>
+          <td><code>0x04</code></td>
+          <td>new row, valid value</td>
+          <td>ctrl + len + <code>&quot;ccc&quot;</code></td>
+      </tr>
+      <tr>
+          <td>row2 item1</td>
+          <td>0</td>
+          <td>1</td>
+          <td><code>0x01</code></td>
+          <td>same row, null</td>
+          <td>ctrl only</td>
+      </tr>
+      <tr>
+          <td>row3 item0</td>
+          <td>1</td>
+          <td>0</td>
+          <td><code>0x04</code></td>
+          <td>new row, valid value</td>
+          <td>ctrl + len + <code>&quot;dddd&quot;</code></td>
+      </tr>
+  </tbody>
+</table>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">num_items         = 6
+</span></span><span class="line"><span class="cl">num_visible_items = 5
+</span></span></code></pre></div><h4 class="heading" id="data-buffer">
+  data buffer
+  <a class="anchor" href="#data-buffer">#</a>
+</h4>
+<p>length uses 4 bytes:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">off  bytes            meaning
+</span></span><span class="line"><span class="cl">0    04               ctrl: rep=1 def=0
+</span></span><span class="line"><span class="cl">1    03 00 00 00      len=3
+</span></span><span class="line"><span class="cl">5    61 61 61         &#34;aaa&#34;
+</span></span><span class="line"><span class="cl">8    00               ctrl: rep=0 def=0
+</span></span><span class="line"><span class="cl">9    02 00 00 00      len=2
+</span></span><span class="line"><span class="cl">13   62 62            &#34;bb&#34;
+</span></span><span class="line"><span class="cl">15   06               ctrl: rep=1 def=2 (empty list)
+</span></span><span class="line"><span class="cl">16   04               ctrl: rep=1 def=0
+</span></span><span class="line"><span class="cl">17   03 00 00 00      len=3
+</span></span><span class="line"><span class="cl">21   63 63 63         &#34;ccc&#34;
+</span></span><span class="line"><span class="cl">24   01               ctrl: rep=0 def=1 (null)
+</span></span><span class="line"><span class="cl">25   04               ctrl: rep=1 def=0
+</span></span><span class="line"><span class="cl">26   04 00 00 00      len=4
+</span></span><span class="line"><span class="cl">30   64 64 64 64      &#34;dddd&#34;
+</span></span><span class="line"><span class="cl">34   (end)
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">data buffer total length = 34 bytes
+</span></span></code></pre></div><h4 class="heading" id="rep-index-1">
+  rep index
+  <a class="anchor" href="#rep-index-1">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[0, 15, 16, 25, 34]
+</span></span></code></pre></div><p>The maximum is 34 &lt; 256, so each entry is 1 byte:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">00 0F 10 19 22
+</span></span></code></pre></div><h4 class="heading" id="random-read">
+  Random read
+  <a class="anchor" href="#random-read">#</a>
+</h4>
+<p>To read the row range <code>[2, 3)</code> (i.e., only row 2), the flow is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">a = rep_index[2] = 16
+</span></span><span class="line"><span class="cl">b = rep_index[3] = 25
+</span></span><span class="line"><span class="cl">read data[16 .. 25] = 04 03 00 00 00 63 63 63 01
+</span></span></code></pre></div><p>Decoding:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">04 → rep=1 def=0 → new row, valid → len=3, &#34;ccc&#34;
+</span></span><span class="line"><span class="cl">01 → rep=0 def=1 → same row, null → no length/data
+</span></span></code></pre></div><h4 class="heading" id="protobuf">
+  Protobuf
+  <a class="anchor" href="#protobuf">#</a>
+</h4>
+<p>The proto definition of the FullZip layout is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-proto" data-lang="proto"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">FullZipLayout</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">bits_rep</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">bits_def</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">oneof</span> <span class="n">details</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="kt">uint32</span> <span class="n">bits_per_value</span> <span class="o">=</span> <span class="mi">3</span><span class="p">;</span>   <span class="c1">// fixed-width
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>    <span class="kt">uint32</span> <span class="n">bits_per_offset</span> <span class="o">=</span> <span class="mi">4</span><span class="p">;</span>  <span class="c1">// variable-width, 32 or 64
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">num_items</span> <span class="o">=</span> <span class="mi">5</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">num_visible_items</span> <span class="o">=</span> <span class="mi">6</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="n">CompressiveEncoding</span> <span class="n">value_compression</span> <span class="o">=</span> <span class="mi">7</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="n">RepDefLayer</span> <span class="n">layers</span> <span class="o">=</span> <span class="mi">8</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>Based on this proto definition, the corresponding data in this example is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">bits_rep            = 1
+</span></span><span class="line"><span class="cl">bits_def            = 2
+</span></span><span class="line"><span class="cl">details             = bits_per_offset(32)
+</span></span><span class="line"><span class="cl">num_items           = 6
+</span></span><span class="line"><span class="cl">num_visible_items   = 5
+</span></span><span class="line"><span class="cl">value_compression   = variable
+</span></span><span class="line"><span class="cl">layers              = [NullableItem, EmptyableList]
+</span></span></code></pre></div><hr>
+<h2 class="heading" id="constant">
+  Constant
+  <a class="anchor" href="#constant">#</a>
+</h2>
+<p>When all visible values of a page are identical, or all null, the Constant layout is used. It has two storage forms:</p>
+<ul>
+<li>≤ 32 bytes  → inlined into the <code>inline_value</code> field of PageLayout, occupying no buffer</li>
+<li>&gt; 32 bytes  → a dedicated scalar value buffer</li>
+</ul>
+<p>The combinations of buffer count and <code>inline_value</code> are fixed; all other combinations are considered illegal:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">inline_value present, no rep/def   → 0 buffers
+</span></span><span class="line"><span class="cl">inline_value present, with rep/def → 2 buffers (rep, def)
+</span></span><span class="line"><span class="cl">inline_value absent,  no rep/def   → 1 buffer (scalar value)
+</span></span><span class="line"><span class="cl">inline_value absent,  with rep/def → 3 buffers (scalar value, rep, def)
+</span></span></code></pre></div><p>These four combinations cover all legal cases, so the buffer count can only be 0, 1, 2, or 3.</p>
+<p>All-null pages are further divided into two branches:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">SimpleAllNull    only a NullableItem layer; no rep/def stream needed
+</span></span><span class="line"><span class="cl">ComplexAllNull   structural nesting such as lists exists; rep/def must be stored to distinguish &#34;null&#34; from &#34;empty list&#34;
+</span></span></code></pre></div><h2 class="heading" id="blob">
+  Blob
+  <a class="anchor" href="#blob">#</a>
+</h2>
+<p>When values grow so large that &ldquo;one page can only hold a few rows&rdquo;, they should no longer stay in the page. The Blob layout writes the actual bytes to a separate region outside the page, leaving only descriptors inside:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">buffer 0   descriptor array, described by inner_layout
+</span></span><span class="line"><span class="cl">           usually packed struct&lt;position: u64, size: u64&gt;
+</span></span></code></pre></div><p><code>BlobLayout</code> embeds a complete <code>PageLayout</code> (<code>inner_layout</code>), so this is a <strong>recursive</strong> structure: the descriptors themselves can be stored with MiniBlock, enjoying the random access brought by chunk indexing.</p>
+<p>Reading is a two-step process:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1. decode the descriptor → (position, size)
+</span></span><span class="line"><span class="cl">2. do one range read against the out-of-line region at (position, size)
+</span></span></code></pre></div><h2 class="heading" id="sparse">
+  Sparse
+  <a class="anchor" href="#sparse">#</a>
+</h2>
+<p>Introduced in Lance 2.3. The previous layouts all encode structure (list nesting, nulls) as rep/def streams; Sparse takes a different approach: <strong>record the slot mapping directly</strong>, without decoding rep/def.</p>
+<h3 class="heading" id="overall-layout-1">
+  Overall layout
+  <a class="anchor" href="#overall-layout-1">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Sparse page
+</span></span><span class="line"><span class="cl">├─ buffer 0   value chunk  metadata (8 bytes per chunk)
+</span></span><span class="line"><span class="cl">├─ buffer 1   value chunks mini-block compressed
+</span></span><span class="line"><span class="cl">└─ buffer 2+  structure    one buffer per layer
+</span></span></code></pre></div><p>Each entry of buffer 0 is two u32s, rather than packing the information into a single 16/32-bit word as MiniBlock does:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">u32  chunk_size / 8 - 1
+</span></span><span class="line"><span class="cl">u32  number of visible values in this chunk
+</span></span></code></pre></div><p>The chunk size must be a multiple of 8, and each chunk holds at most 32768 visible values. <code>has_large_chunk</code> determines whether the length fields of value buffers inside a chunk use u16 or u32.</p>
+<h3 class="heading" id="structure-layers-described-by-domains">
+  Structure layers described by &ldquo;domains&rdquo;
+  <a class="anchor" href="#structure-layers-described-by-domains">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">domain 0 (top-level rows) → domain 1 → ... → domain N (leaf value slots)
+</span></span></code></pre></div><p>Each layer is one of three kinds:</p>
+<table>
+  <thead>
+      <tr>
+          <th>layer type</th>
+          <th>what it records</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td><code>SparseValidityLayer</code></td>
+          <td>validity of the slots at this layer (stores either null positions or valid positions, one of the two)</td>
+      </tr>
+      <tr>
+          <td><code>SparseListLayer</code></td>
+          <td>the set of non-empty parent slots + the child count of each parent slot; unlisted parent slots are empty lists</td>
+      </tr>
+      <tr>
+          <td><code>SparseFixedSizeListLayer</code></td>
+          <td>a fixed <code>dimension</code>; child domain size = slot count × dimension</td>
+      </tr>
+  </tbody>
+</table>
+<h3 class="heading" id="difference-from-miniblock">
+  Difference from MiniBlock
+  <a class="anchor" href="#difference-from-miniblock">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">MiniBlock: structure → rep/def stream → random access requires decoding the stream first to locate
+</span></span><span class="line"><span class="cl">Sparse   : structure → independent layer buffers → locate by projecting layers
+</span></span></code></pre></div><p>At initialization, buffer 0 and all structure buffers are loaded and normalized into a cached page plan; the value payload (buffer 1) is not loaded. After projecting the target row range, only the value chunks intersecting the leaf range are read; if there is no leaf range at all, offsets and validity are rebuilt purely from the structure plan, without touching buffer 1.</p>
+<p>The cost is larger metadata (8 bytes/chunk vs 2~4 bytes/chunk), in exchange for not having to decode rep/def first under nested structures.</p>
+<h2 class="heading" id="comparison-of-the-five-layouts">
+  Comparison of the five layouts
+  <a class="anchor" href="#comparison-of-the-five-layouts">#</a>
+</h2>
+<table>
+  <thead>
+      <tr>
+          <th>layout</th>
+          <th>buffer count</th>
+          <th>random access granularity</th>
+          <th>compression freedom</th>
+          <th>suitable for</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>MiniBlock</td>
+          <td>2 + dictionary + rep index</td>
+          <td>one chunk (~4 KiB)</td>
+          <td>chunk-level, any compression</td>
+          <td>most types</td>
+      </tr>
+      <tr>
+          <td>FullZip</td>
+          <td>1 + rep index</td>
+          <td>one value / one row</td>
+          <td>per-value transparent compression only</td>
+          <td>large values, embeddings</td>
+      </tr>
+      <tr>
+          <td>Constant</td>
+          <td>0 / 1 / 2 / 3</td>
+          <td>no extra I/O needed</td>
+          <td>none</td>
+          <td>constant columns, all null</td>
+      </tr>
+      <tr>
+          <td>Blob</td>
+          <td>1 (descriptors)</td>
+          <td>descriptors + one out-of-line read</td>
+          <td>any</td>
+          <td>images, videos, large binaries</td>
+      </tr>
+      <tr>
+          <td>Sparse</td>
+          <td>2 + structure layers</td>
+          <td>one value chunk</td>
+          <td>chunk-level</td>
+          <td>complex nesting in 2.3+</td>
+      </tr>
+  </tbody>
+</table>
+<p>The boundaries of the five layouts are drawn along the dimension of &ldquo;value size&rdquo;:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">&lt; 256 bytes         chunk it; cheap chunk index, fine granularity      → MiniBlock
+</span></span><span class="line"><span class="cl">256 B ~ tens of KB  no chunking, per-value positioning                 → FullZip
+</span></span><span class="line"><span class="cl">huge binary         moved out of the page; 16-byte descriptor in-page  → Blob
+</span></span><span class="line"><span class="cl">constant            nothing needs to be stored                         → Constant
+</span></span></code></pre></div><p>If only one layout were kept, you would have to choose between &ldquo;chunk header overhead&rdquo; and &ldquo;positioning granularity&rdquo;:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">MiniBlock only: embeddings pay one chunk header per 4096 values
+</span></span><span class="line"><span class="cl">FullZip only  : narrow columns pay a positioning cost for every value read, and lose compression freedom
+</span></span></code></pre></div><p>The point of adaptive layouts is to let the write side pick the cost that matches the shape of the data, instead of forcing every column to pay the same price.</p>
+
+    
+    
+    <script src="https://giscus.app/client.js"
+        data-repo="lichuang/lichuang.github.io"
+        data-repo-id="MDEwOlJlcG9zaXRvcnkxNDk2MzEzMjU="
+        data-category=""
+        data-category-id="DIC_kwDOCOsxXc4Crotc"
+        data-mapping="pathname"
+        data-strict="0"
+        data-reactions-enabled="1"
+        data-emit-metadata="0"
+        data-input-position="top"
+        data-theme="light"
+        data-lang="en"
+        data-loading="lazy"
+        crossorigin="anonymous"
+        async>
+</script>
+
+    
+    
+  </div>
+
+  
+
+  
+
+  
+
+
+  
+
+  
+
+  
+
+</div>
+
+
+    </main>
+  </div>
+
+  <aside class="book-promo" aria-label="Book promotion">
+  
+  <h2>My book</h2>
+  <a href="https://leanpub.com/distributed-system-illustrated" target="_blank" rel="noopener noreferrer">
+    <img src="/media/dist-system-en/book-cover.png"
+         srcset="/media/dist-system-en/book-cover.png 1x, /media/dist-system-en/book-cover-2x.png 2x"
+         alt="Book cover of Distributed System Illustrated: A Visual Guide for Engineers by Lichuang"
+         width="320"
+         height="414"
+         loading="lazy"
+         decoding="async">
+  </a>
+  <p>My book,
+    <a href="https://leanpub.com/distributed-system-illustrated" target="_blank" rel="noopener noreferrer">
+      <em>Distributed System Illustrated</em>
+    </a>,
+    explains distributed systems through clear diagrams — from clocks and CAP to Paxos, Raft, and distributed transactions.
+  </p>
+  <p>Read the <a href="https://www.codedump.info/dist-system-en">online edition</a> for free.</p>
+  
+</aside>
+
+
+  <footer>
+    <div class="footer-social-icons">
+
+    <a href="https://github.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Github">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>GitHub</title><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+    </a>
+    <a href="https://x.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Twitter">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Twitter</title><path d="m 20.808145,8.2320672 c 0.0097,0.2043875 0.0097,0.418508 0.0097,0.632628 0,6.2873468 -4.788505,13.5285018 -13.5285014,13.5285018 v 0 c -2.5791818,0 -5.1096931,-0.759154 -7.28982572375,-2.141201 0.37957667375,0.04867 0.75915336375,0.06813 1.12899732375,0.06813 2.1412017,0 4.224007,-0.720223 5.9077703,-2.043875 -2.0341418,0 -3.8152323,-1.362583 -4.4381274,-3.30913 0.7104897,0.136259 1.4501775,0.10706 2.1412018,-0.08759 -2.209331,-0.447712 -3.80549947,-2.384527 -3.80549947,-4.632788 v -0.0584 C 1.5957264,10.558191 2.3354143,10.782044 3.0945676,10.811242 1.206417,8.1542054 0.63218569,4.971601 2.4035435,2.4800207 c 2.4039856,2.9684842 5.9661667,4.7787731 9.7911305,4.9734277 -0.379576,-1.654565 0.136259,-3.3869919 1.372317,-4.5451873 1.927081,-1.8102888 4.953962,-1.7226943 6.754518,0.2043873 1.0706,-0.2141202 2.092538,-0.6131622 3.036613,-1.1581954 -0.360111,1.1095318 -1.109532,2.0536071 -2.102271,2.6570367 0.953808,-0.1167928 1.868685,-0.369844 2.744631,-0.7786188 -0.64236,0.9635408 -1.450177,1.8005561 -2.38452,2.4818475 z"/></svg>
+    </a>
+    <a href="https://www.douban.com/people/Lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Douban">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Douban</title><path d="M.51 3.06h22.98V.755H.51V3.06Zm20.976 2.537v9.608h-2.137l-1.669 5.76H24v2.28H0v-2.28h6.32l-1.67-5.76H2.515V5.597h18.972Zm-5.066 9.608H7.58l1.67 5.76h5.501l1.67-5.76ZM18.367 7.9H5.634v5.025h12.733V7.9Z"/></svg>
+    </a>
+    <a href="https://t.me/codedump_notes" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Telegram">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Telegram</title><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+    </a>
+
+
+
+
+
+
+
+<div class="text-center">
+    <p class="text-sm text-tertiary-text"> @2018 codedump <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener noreferrer" target="_blank">CC BY-SA</a>Powered by<a href="https://gohugo.io/">Hugo</a>and<a href="https://github.com/tomfran/typo">typo</a>
+
+Also translated in 
+    
+     <a href="/zh/post/20261121-lance-3/">中文 </a>
+    
+
+</div>
+
+</div>
+
+  </footer>
+
+  
+  <link rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.css">
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js"></script>
+
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body);"></script>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false }
+      ]
+    });
+  });
+</script>
+  
+
+</body>
+
+<script src="/js/theme-switch.js"></script>
+<script defer src="/js/copy-code.js"></script>
+</html>

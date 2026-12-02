@@ -2,7 +2,7 @@
 <html lang="zh"
   dir="ltr">
 
-<head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+<head>
   <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 
@@ -10,30 +10,35 @@
 
 
 
-<link rel="icon" type="image/ico" href="http://localhost:1313//favicon.ico">
-<link rel="icon" type="image/png" sizes="16x16" href="http://localhost:1313//favicon-16x16.png">
-<link rel="icon" type="image/png" sizes="32x32" href="http://localhost:1313//favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="http://localhost:1313//android-chrome-192x192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="http://localhost:1313//apple-touch-icon.png">
+<link rel="icon" type="image/ico" href="https://www.codedump.info//favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="https://www.codedump.info//favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="https://www.codedump.info//favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://www.codedump.info//android-chrome-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://www.codedump.info//apple-touch-icon.png">
 
-<meta name="description" content="拆解Lance自适应的页内文件布局"/>
+<meta name="description" content="拆解 Lance 自适应的页内布局：MiniBlock、FullZip、Constant、Blob、Sparse，以及它们各自的 buffer 结构。"/>
 
 
 
 <title>
     
-    理解Lance（三）页内文件布局 | codedump notes
+    理解Lance（三）页内布局 | codedump notes
     
 </title>
 
-<link rel="canonical" href="http://localhost:1313/zh/post/20261121-lance-3/"/>
+<link rel="canonical" href="https://www.codedump.info/zh/post/20261121-lance-3/"/>
 
 
 
-<meta property="og:url" content="http://localhost:1313/zh/post/20261121-lance-3/">
+<link rel="alternate" hreflang="en" href="https://www.codedump.info/en/post/20261121-lance-3/"/>
+
+<link rel="alternate" hreflang="x-default" href="https://www.codedump.info/zh/post/20261121-lance-3/"/>
+
+
+<meta property="og:url" content="https://www.codedump.info/zh/post/20261121-lance-3/">
   <meta property="og:site_name" content="codedump notes">
-  <meta property="og:title" content="理解Lance（三）页内文件布局">
-  <meta property="og:description" content="拆解Lance自适应的页内文件布局">
+  <meta property="og:title" content="理解Lance（三）页内布局">
+  <meta property="og:description" content="拆解 Lance 自适应的页内布局：MiniBlock、FullZip、Constant、Blob、Sparse，以及它们各自的 buffer 结构。">
   <meta property="og:locale" content="zh">
   <meta property="og:type" content="article">
     <meta property="article:section" content="post">
@@ -72,6 +77,10 @@
 
 
 
+
+
+
+
 </head>
 
 
@@ -91,7 +100,7 @@
     
 
     <h1 class="header-title">
-        <a href="http://localhost:1313/">codedump notes</a>
+        <a href="https://www.codedump.info/">codedump notes</a>
     </h1>
 
     <div class="flex">
@@ -150,7 +159,7 @@
 
 
 <div class="breadcrumbs"><a href="/zh/">Home</a><span class="breadcrumbs-separator">/</span><a href="/zh/post/">Posts</a><span class="breadcrumbs-separator">/</span>
-        <a href="/zh/post/20261121-lance-3/">理解Lance（三）页内文件布局</a></div>
+        <a href="/zh/post/20261121-lance-3/">理解Lance（三）页内布局</a></div>
 
 
 <div >
@@ -159,7 +168,7 @@
 
     
 
-    <h1 class="single-title">理解Lance（三）页内文件布局</h1>
+    <h1 class="single-title">理解Lance（三）页内布局</h1>
     
 
     
@@ -184,27 +193,27 @@
   <div class="single-tags">
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%AD%98%E5%82%A8/">#存储</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%AD%98%E5%82%A8/">#存储</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%AD%98%E5%82%A8%E5%BC%95%E6%93%8E/">#存储引擎</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%AD%98%E5%82%A8%E5%BC%95%E6%93%8E/">#存储引擎</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/lance/">#Lance</a>
+      <a href="https://www.codedump.info/zh/tags/lance/">#Lance</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%88%97%E5%BC%8F%E5%AD%98%E5%82%A8/">#列式存储</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%88%97%E5%BC%8F%E5%AD%98%E5%82%A8/">#列式存储</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%AF%B9%E8%B1%A1%E5%AD%98%E5%82%A8/">#对象存储</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%AF%B9%E8%B1%A1%E5%AD%98%E5%82%A8/">#对象存储</a>
     </span>
     
     
@@ -221,14 +230,44 @@
     <nav id="TableOfContents">
   <ul>
     <li><a href="#概述">概述</a></li>
-    <li><a href="#miniblock">Miniblock</a>
+    <li><a href="#miniblock">MiniBlock</a>
       <ul>
-        <li><a href="#metadata索引表">Metadata索引表</a></li>
+        <li><a href="#metadata-索引表">metadata 索引表</a></li>
         <li><a href="#数据区">数据区</a></li>
+        <li><a href="#例子">例子</a></li>
       </ul>
     </li>
-    <li><a href="#例子">例子</a></li>
-    <li><a href="#fullzip">Fullzip</a></li>
+    <li><a href="#fullzip">FullZip</a>
+      <ul>
+        <li><a href="#整体布局">整体布局</a></li>
+        <li><a href="#data-buffer-的逐项布局">data buffer 的逐项布局</a></li>
+        <li><a href="#rep-index">rep index</a></li>
+        <li><a href="#小结">小结</a></li>
+        <li><a href="#写入流程">写入流程</a></li>
+        <li><a href="#读取策略">读取策略</a></li>
+        <li><a href="#例子-1">例子</a>
+          <ul>
+            <li><a href="#schema-与数据">Schema 与数据</a></li>
+            <li><a href="#repdef-层">rep/def 层</a></li>
+            <li><a href="#level-条目">level 条目</a></li>
+            <li><a href="#data-buffer">data buffer</a></li>
+            <li><a href="#rep-index-1">rep index</a></li>
+            <li><a href="#随机读">随机读</a></li>
+            <li><a href="#protobuf">Protobuf</a></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><a href="#constant">Constant</a></li>
+    <li><a href="#blob">Blob</a></li>
+    <li><a href="#sparse">Sparse</a>
+      <ul>
+        <li><a href="#整体布局-1">整体布局</a></li>
+        <li><a href="#结构层用域描述">结构层用「域」描述</a></li>
+        <li><a href="#与-miniblock-的区别">与 MiniBlock 的区别</a></li>
+      </ul>
+    </li>
+    <li><a href="#五种布局对比">五种布局对比</a></li>
   </ul>
 </nav>
   </aside>
@@ -241,16 +280,16 @@
   概述
   <a class="anchor" href="#%e6%a6%82%e8%bf%b0">#</a>
 </h2>
-<p>我们在上一篇文章已经详细了解了Lance数据文件的设计，其中还未对一页数据的布局进行解释。在Lance中，一个页 = 一组 buffer + 一段 PageLayout 描述。buffer 只是字节，布局告诉读端<strong>这堆 buffer 怎么解释</strong>。</p>
-<p>回顾一下，<code>ColumnMetadata</code>用于存放列的元数据，其中的<code>pages</code>存放列的每页数据的元信息：</p>
+<p>我们在上一篇文章已经详细了解了 Lance 数据文件的设计，其中还未对一页数据的布局进行解释。在 Lance 中，<code>一个页 = 一组 buffer + 一段 PageLayout 描述</code>。buffer 只是字节，布局告诉读端<strong>这堆 buffer 怎么解释</strong>。</p>
+<p>回顾一下，<code>ColumnMetadata</code> 用于存放列的元数据，其中的 <code>pages</code> 存放该列每页的元信息：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">ColumnMetadata
 </span></span><span class="line"><span class="cl">└─ pages: [
 </span></span><span class="line"><span class="cl">     Page {
-</span></span><span class="line"><span class="cl">       buffer_offsets: [u64, u64, ...]   ← 每个 buffer 的绝对文件偏移
-</span></span><span class="line"><span class="cl">       buffer_sizes:   [u64, u64, ...]   ← 每个 buffer 的长度
-</span></span><span class="line"><span class="cl">       length:         u64              ← 本页顶层行数
-</span></span><span class="line"><span class="cl">       encoding:       PageLayout       ← ★ 页内布局
-</span></span><span class="line"><span class="cl">       priority:       u64              ← 本页首行行号
+</span></span><span class="line"><span class="cl">       buffer_offsets: [u64, u64, ...]      ← 每个 buffer 的绝对文件偏移
+</span></span><span class="line"><span class="cl">       buffer_sizes:   [u64, u64, ...]      ← 每个 buffer 的长度
+</span></span><span class="line"><span class="cl">       length:         u64                  ← 本页顶层行数
+</span></span><span class="line"><span class="cl">       encoding:       PageLayout           ← ★ 页内布局
+</span></span><span class="line"><span class="cl">       priority:       u64                  ← 本页首行行号
 </span></span><span class="line"><span class="cl">     }
 </span></span><span class="line"><span class="cl">   ]
 </span></span></code></pre></div><p>可以看到，buffer 的数量和含义不是固定的，完全由 encoding 决定。所以「页内布局」这件事，本质上就是回答两个问题：</p>
@@ -258,7 +297,7 @@
 <li>这一页有几个 buffer？</li>
 <li>第 i 个 buffer 是什么？</li>
 </ol>
-<p>这里的<code>PageLayout</code>是一个<code>oneof</code>，有以下五种类型：</p>
+<p>这里的 <code>PageLayout</code> 是一个 <code>oneof</code>，有五种类型：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-proto" data-lang="proto"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">PageLayout</span> <span class="p">{</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">oneof</span> <span class="n">layout</span> <span class="p">{</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">MiniBlockLayout</span> <span class="n">mini_block_layout</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
@@ -268,65 +307,64 @@
 </span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="n">SparseLayout</span>    <span class="n">sparse_layout</span>     <span class="o">=</span> <span class="mi">5</span><span class="p">;</span>   <span class="c1">// 2.3+
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="p">}</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
-</span></span></span></code></pre></div><p>在上一节讲解Parquet文件结构时，提出它的弊端是将同属一个row group的多列数据强行绑定了一个数量的行。考虑一个row group中如果存在两列数据，其中：一列数据是int32这样的定宽窄数据，一列数据是string这样的可能很长的宽数据。row group的设计强行将这两类数据对齐为同一数量的行，由于页面大小固定，所以行数被同属一个row group中的最宽的那一列绑定。这会有以下的问题：</p>
+</span></span></span></code></pre></div><p>在上一篇文章讲解 Parquet 文件结构时，提到它的弊端是将同属一个 row group 的多列数据强行绑定成同样多的行。设想一个 row group 里有两列：一列是 int32 这样的定宽窄数据，一列是 string 这样的可能很长的宽数据。row group 按字节预算切分，但它覆盖的行数由整行宽度决定，所有列共享这一个行数，于是行数被同属一个 row group 中最宽的那一列绑定。这会带来两个问题：</p>
 <ul>
 <li>row group 小 → 行数少，窄列整个 chunk 只有几十 KB 甚至几 KB，再切页就是 runt page；</li>
 <li>row group 大 → 想给窄列攒出足够字节，行数就得放大，而宽列的 chunk 按倍数膨胀，写侧要为整组缓冲。</li>
 </ul>
-<p>Lance的设计中，除了去掉row group的设计以外，还为不同类型的列设计了可以自适应的页内布局结构。具体而言：</p>
+<p>Lance 的设计中，除了去掉 row group，还为不同类型的列设计了可以自适应的页内布局。具体而言：</p>
 <ul>
-<li>值是常量 or 全 null：Constant</li>
-<li>最大单值长度 &lt; 256 字节：Miniblock</li>
+<li>值是常量或全 null：Constant</li>
+<li>最大单值长度 &lt; 256 字节：MiniBlock</li>
 <li>否则（大值）：FullZip</li>
 <li>超大二进制（写在外置区）：Blob（内层再套一层 Layout）</li>
-<li>2.3+ 且结构预算吃紧：Sparse（可显式请求）</li>
+<li>2.3+ 且结构预算吃紧：Sparse（也可显式请求）</li>
 </ul>
 <h2 class="heading" id="miniblock">
-  Miniblock
+  MiniBlock
   <a class="anchor" href="#miniblock">#</a>
 </h2>
-<p>Miniblock的页面结构大体为：</p>
+<p>MiniBlock 的页面结构大体为：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Page（逻辑容器，本身不对应一段连续字节）
 </span></span><span class="line"><span class="cl">├─ Buffer 0：chunk metadata（纯索引，每个 chunk 2 或 4 字节）
 </span></span><span class="line"><span class="cl">├─ Buffer 1：chunk data 数据区（所有 chunk 首尾相接的一段扁平字节）
 </span></span><span class="line"><span class="cl">│   ├─ chunk 0（mini-block，独立压缩/解码单元）
 </span></span><span class="line"><span class="cl">│   │   ├─ header（num_levels，可选 rep/def 的 size，各值 buffer 的 size）
-</span></span><span class="line"><span class="cl">│   │   ├─ rep buffer          可选，num_levels &gt; 0 时才有
-</span></span><span class="line"><span class="cl">│   │   ├─ def buffer          可选
-</span></span><span class="line"><span class="cl">│   │   └─ 值 buffer 0..N      num_buffers 个，不含 rep/def
+</span></span><span class="line"><span class="cl">│   │   ├─ rep buffer              可选，num_levels &gt; 0 时才有
+</span></span><span class="line"><span class="cl">│   │   ├─ def buffer              可选
+</span></span><span class="line"><span class="cl">│   │   └─ 值 buffer 0..N          num_buffers 个，不含 rep/def
 </span></span><span class="line"><span class="cl">│   ├─ chunk 1
 </span></span><span class="line"><span class="cl">│   └─ ...
-</span></span><span class="line"><span class="cl">├─ Buffer 2：dictionary         可选
-</span></span><span class="line"><span class="cl">└─ Buffer 2 或 3：repetition index  可选，恒为最后一个 buffer
-</span></span></code></pre></div><h3 class="heading" id="metadata索引表">
-  Metadata索引表
-  <a class="anchor" href="#metadata%e7%b4%a2%e5%bc%95%e8%a1%a8">#</a>
+</span></span><span class="line"><span class="cl">├─ Buffer 2：dictionary            可选
+</span></span><span class="line"><span class="cl">└─ Buffer 2 或 3：repetition index 可选，恒为最后一个 buffer
+</span></span></code></pre></div><h3 class="heading" id="metadata-索引表">
+  metadata 索引表
+  <a class="anchor" href="#metadata-%e7%b4%a2%e5%bc%95%e8%a1%a8">#</a>
 </h3>
-<p>索引表固定放在Miniblock页面的buffer 0。</p>
+<p>索引表固定放在 MiniBlock 页面的 buffer 0。</p>
 <p>页 buffer 0（metadata）</p>
 <pre tabindex="0"><code>┌──────────────┬──────────────┬─────┬──────────────┐
 │ word[0]      │ word[1]      │ ... │ word[N-1]    │
-│ 2B 或 4B，LE │              │     │              │
+│ 2B/4B LE     │              │     │              │
 └──────────────┴──────────────┴─────┴──────────────┘
-   chunk 0        chunk 1             chunk N-1
+    chunk 0        chunk 1             chunk N-1
 </code></pre><ul>
-<li>每个 chunk 对应一个定长字，字与字紧密排列，没有间隔。</li>
+<li>每个字的宽度：v2.1 为 2 字节，v2.2/v2.3 为 4 字节；字按小端存储。</li>
 <li>每个字的宽度：v2.1 为 2 字节，v2.2/v2.3 为 4 字节。</li>
 <li>chunk 数 N = Page.buffer_sizes[0] / word_size，不额外存储数量。</li>
 <li>该 buffer 内部不包含 padding，buffer_sizes[0] 就是 N × word_size。</li>
 </ul>
-<p>上面结构中，每个字存储一个chunk的信息，buffer 0 中每个 chunk 占一个定长字，小端存储，结构如下：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance 2.1（u16，2 字节）
-</span></span><span class="line"><span class="cl"> bit 15                                    4   3              0
-</span></span><span class="line"><span class="cl">     ┌──────────────────────────────────────┬─────────────────┐
-</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1  (12 bit)   │ log2(num_values)│
-</span></span><span class="line"><span class="cl">     └──────────────────────────────────────┴─────────────────┘
+</span></span><span class="line"><span class="cl">      15                                     4 3                0
+</span></span><span class="line"><span class="cl">     ┌────────────────────────────────────────┬──────────────────┐
+</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1 (12 bit)      │ log2(num_values) │
+</span></span><span class="line"><span class="cl">     └────────────────────────────────────────┴──────────────────┘
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl">Lance 2.2+（u32，4 字节）
-</span></span><span class="line"><span class="cl"> bit 31                                       4   3              0
-</span></span><span class="line"><span class="cl">     ┌─────────────────────────────────────────┬─────────────────┐
-</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1     (28 bit)   │ log2(num_values)│
-</span></span><span class="line"><span class="cl">     └─────────────────────────────────────────┴─────────────────┘
+</span></span><span class="line"><span class="cl">      31                                     4 3                0
+</span></span><span class="line"><span class="cl">     ┌────────────────────────────────────────┬──────────────────┐
+</span></span><span class="line"><span class="cl">     │      chunk_bytes / 8 - 1 (28 bit)      │ log2(num_values) │
+</span></span><span class="line"><span class="cl">     └────────────────────────────────────────┴──────────────────┘
 </span></span></code></pre></div><p>解析公式：</p>
 <pre tabindex="0"><code>chunk_bytes = ((word &gt;&gt; 4) + 1) * 8
 log         =  word &amp; 0x0F
@@ -337,36 +375,38 @@ log         =  word &amp; 0x0F
 </ul>
 <p>公式：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">word = ((chunk_bytes / 8 - 1) &lt;&lt; 4) | log2(num_values)
-</span></span></code></pre></div><p>metadata 中不存储偏移量，读取端通过前缀和即时计算来定位某条数据在哪个chunk：</p>
-<pre tabindex="0"><code class="language-chunk_start[0]" data-lang="chunk_start[0]">chunk_start[0] = 0
-chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
-</code></pre><p>因此，定位某个 chunk 的时间复杂度为 O(1)（已知 k）或 O(N)（顺序求和）；这完全依靠 buffer 0 完成，不需要读取 buffer 1。</p>
+</span></span></code></pre></div><p>metadata 中不存储偏移量，读取端从 buffer 0 还原出各 chunk 的字节数，再用前缀和算出每个 chunk 在 buffer 1 中的相对位置：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">chunk_start[0]   = 0
+</span></span><span class="line"><span class="cl">chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">chunk 的绝对文件偏移 = buffer 1 的起点 + chunk_start[k]
+</span></span></code></pre></div><p>前缀和只在初始化时算一次，之后按 k 取起点是 O(1)；按行号找 k 则是二分，O(log N)。整个过程只依赖 buffer 0，不需要读取 buffer 1。</p>
 <h3 class="heading" id="数据区">
   数据区
   <a class="anchor" href="#%e6%95%b0%e6%8d%ae%e5%8c%ba">#</a>
 </h3>
-<p>以下是数据区chunk的全景布局：</p>
-<pre tabindex="0"><code>chunk 起点（8B 对齐）
-│
-├──────────── 头部区（定长字段）───────────────────┤
-│  u16 num_levels                                  │
-│  u16 rep_size            [可选]                  │
-│  u16 def_size            [可选]                  │
-│  u16/u32 value_size[0..N-1]                      │
-├──────────── padding → 8B ────────────────────────┤
-│                                                  │
-├──────────── 载荷区（真实字节）───────────────────┤
-│  rep buffer              [正好 rep_size 字节]     │
-│  padding → 8B                                    │
-│  def buffer              [正好 def_size 字节]     │
-│  padding → 8B                                    │
-│  value buffer 0          [正好 value_size[0] 字节]│
-│  padding → 8B                                    │
-│  value buffer 1          [正好 value_size[1] 字节]│
-│  padding → 8B                                    │
-│  ...                                             │
-└──────────────────────────────────────────────────┘
-</code></pre><p>以下来分别阐述每部分的结构：</p>
+<p>以下是数据区 chunk 的全景布局：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">chunk 起点（8B 对齐）
+</span></span><span class="line"><span class="cl">┌──────────────────────────────────────────────────┐
+</span></span><span class="line"><span class="cl">├────────────── header  fixed fields ──────────────┤
+</span></span><span class="line"><span class="cl">│  u16 num_levels                                  │
+</span></span><span class="line"><span class="cl">│  u16 rep_size             [optional]             │
+</span></span><span class="line"><span class="cl">│  u16 def_size             [optional]             │
+</span></span><span class="line"><span class="cl">│  u16/u32 value_size[0..N-1]                      │
+</span></span><span class="line"><span class="cl">├───────────────── padding to 8B ──────────────────┤
+</span></span><span class="line"><span class="cl">│                                                  │
+</span></span><span class="line"><span class="cl">├─────────────── payload  raw bytes ───────────────┤
+</span></span><span class="line"><span class="cl">│  rep buffer               [rep_size bytes]       │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  def buffer               [def_size bytes]       │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  value buffer 0           [value_size[0] bytes]  │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  value buffer 1           [value_size[1] bytes]  │
+</span></span><span class="line"><span class="cl">│  padding to 8B                                   │
+</span></span><span class="line"><span class="cl">│  ...                                             │
+</span></span><span class="line"><span class="cl">└──────────────────────────────────────────────────┘
+</span></span></code></pre></div><p>以下来分别阐述每部分的结构：</p>
 <table>
   <thead>
       <tr>
@@ -381,7 +421,7 @@ chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
           <td><code>num_levels</code></td>
           <td>u16，恒存在</td>
           <td>总是</td>
-          <td>本块的 <strong>item 数</strong>（不是 buffer 数，也不是“层数”）</td>
+          <td>本块的 <strong>rep/def 条目数</strong>（不是 buffer 数，也不是“层数”）</td>
       </tr>
       <tr>
           <td><code>rep_size</code></td>
@@ -406,14 +446,15 @@ chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
 <p>注意：</p>
 <ul>
 <li><code>num_levels = 0</code> 表示没有 rep/def；</li>
-<li><code>num_levels</code> 是 <strong>item 数</strong>：无嵌套时 item = 行，有 list 时 item ≠ 行；</li>
+<li><code>num_levels</code> 是 <strong>rep/def 条目数</strong>：无嵌套时它恰好等于 item 数，有 list 时条目数 ≥ item 数（空 list 在 level 流里占一个条目，却不产生 item）；</li>
+<li>真实 item 数在 <code>MiniBlockLayout.num_items</code>，行数在 <code>Page.length</code>，三者不一定相等；</li>
 <li><code>rep_size</code> / <code>def_size</code> <strong>永远是 u16</strong>，即使 v2.2 用了 u32 的 value size；</li>
 <li><code>num_buffers</code> <strong>不写在块里</strong>，来自 <code>MiniBlockLayout</code>。</li>
 </ul>
-<h2 class="heading" id="例子">
+<h3 class="heading" id="例子">
   例子
   <a class="anchor" href="#%e4%be%8b%e5%ad%90">#</a>
-</h2>
+</h3>
 <p>假设某一列有一页，页里有 2524 个 int32，被切成 3 块。它在文件里的实际形态是这样：</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">文件字节
 </span></span><span class="line"><span class="cl">        │
@@ -428,39 +469,501 @@ chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
 </span></span><span class="line"><span class="cl">65600 ──┼──┐
 </span></span><span class="line"><span class="cl">        │  │ buffer 1（10120 字节）
 </span></span><span class="line"><span class="cl">        │  │
-</span></span><span class="line"><span class="cl">        │  │ ┌──────────────────────────────┐
-</span></span><span class="line"><span class="cl">        │  │ │ chunk 0   [65600, 69704)     │  4104 B
-</span></span><span class="line"><span class="cl">        │  │ ├──────────────────────────────┤
-</span></span><span class="line"><span class="cl">        │  │ │ chunk 1   [69704, 73808)     │  4104 B
-</span></span><span class="line"><span class="cl">        │  │ ├──────────────────────────────┤
-</span></span><span class="line"><span class="cl">        │  │ │ chunk 2   [73808, 75720)     │  1912 B
-</span></span><span class="line"><span class="cl">        │  │ └──────────────────────────────┘
+</span></span><span class="line"><span class="cl">        │  │ ┌────────────────────────────┐
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 0  [65600, 69704)    │   4104 B
+</span></span><span class="line"><span class="cl">        │  │ ├────────────────────────────┤
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 1  [69704, 73808)    │   4104 B
+</span></span><span class="line"><span class="cl">        │  │ ├────────────────────────────┤
+</span></span><span class="line"><span class="cl">        │  │ │ chunk 2  [73808, 75720)    │   1912 B
+</span></span><span class="line"><span class="cl">        │  │ └────────────────────────────┘
 </span></span><span class="line"><span class="cl">75720 ──┼──┘
 </span></span><span class="line"><span class="cl">        │
 </span></span></code></pre></div><p>假如要读第 1500 个值（页内相对位置），流程如下：</p>
-<ol>
-<li>查 buffer 0（已在内存）</li>
-</ol>
-<pre tabindex="0"><code>   0x200A → chunk0 有 1024 个值
-   0x200A → chunk1 有 1024 个值
-   累计 2048 &gt; 1500，所以目标在 chunk 1
-</code></pre><ol start="2">
-<li>算 chunk 1 的文件偏移：65600 + 4104 = 69704</li>
-<li>读文件 [69704, 73808) ，这是整个流程唯一一次磁盘 I/O</li>
-<li>解 chunk 1 的 header，得到值 buffer 起点在8 字节 header+padding 之后</li>
-<li>解压值 buffer，取第 (1500 - 1024) = 476 个值。</li>
-</ol>
-<p>可以看到，三层各自的职责一目了然：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1. 查 buffer 0（已在内存）
+</span></span><span class="line"><span class="cl">     0x200A → chunk 0 有 1024 个值
+</span></span><span class="line"><span class="cl">     0x200A → chunk 1 有 1024 个值
+</span></span><span class="line"><span class="cl">     累计 2048 &gt; 1500，所以目标在 chunk 1
+</span></span><span class="line"><span class="cl">2. 算 chunk 1 的文件偏移：65600 + 4104 = 69704
+</span></span><span class="line"><span class="cl">3. 读文件 [69704, 73808)，这是整个流程唯一一次磁盘 I/O
+</span></span><span class="line"><span class="cl">4. 解 chunk 1 的 header，得到值 buffer 起点（8 字节 header + padding 之后）
+</span></span><span class="line"><span class="cl">5. 解压值 buffer，取第 (1500 - 1024) = 476 个值
+</span></span></code></pre></div><p>可以看到，三层各自的职责一目了然：</p>
 <ul>
-<li>buffer 0：存放metadata，告诉你&quot;去哪个 chunk&quot;</li>
+<li>buffer 0：存放 metadata，告诉你「去哪个 chunk」</li>
 <li>buffer 1：承载所有 chunk 的字节</li>
-<li>chunk：告诉你&quot;怎么解这 4KB&quot;</li>
+<li>chunk：告诉你「怎么解这 4 KiB」</li>
 </ul>
-<p>需要说明的是，为了简化描述，这里省略了存在rep\dep index情况的说明，这部分将在下一篇文章中描述。</p>
+<p>需要说明的是，为了简化描述，这里省略了存在 rep index 情况的说明，这部分将在 FullZip 一节中描述。</p>
 <h2 class="heading" id="fullzip">
-  Fullzip
+  FullZip
   <a class="anchor" href="#fullzip">#</a>
 </h2>
+<p>MiniBlock 的块头、metadata 索引字、8B 对齐，对窄值很划算；但对宽值（向量、长字符串、大 binary）来说，每块只能装很少的值，块开销占比过高。</p>
+<p>FullZip = 把整页的 control word、length、value 按 item 交错拼成一个连续的 data buffer，再用一个可选的 rep index 按行定位。两者的区别如下：</p>
+<ul>
+<li>MiniBlock：页索引 + 每块头部 + 块内 rep/def/value 分离</li>
+<li>FullZip  ：每个 item 一个 control word，value 直接跟在后面</li>
+</ul>
+<p>MiniBlock 和 FullZip 的选择是自适应的启发式，条件如下：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">单值最大长度 &lt; 256B  → 优先 MiniBlock
+</span></span><span class="line"><span class="cl">否则                  → FullZip
+</span></span></code></pre></div><h3 class="heading" id="整体布局">
+  整体布局
+  <a class="anchor" href="#%e6%95%b4%e4%bd%93%e5%b8%83%e5%b1%80">#</a>
+</h3>
+<p>一个Fullzip编码的页面，布局如下：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">FullZip 页
+</span></span><span class="line"><span class="cl">├─ buffer 0   data         整页 zipped 流
+</span></span><span class="line"><span class="cl">└─ buffer 1   rep index    每行起始偏移（可选）
+</span></span></code></pre></div><p>说明：</p>
+<ul>
+<li>页 buffer 之间 64B 对齐（<code>PAGE_BUFFER_ALIGNMENT</code>）。</li>
+<li><strong>data buffer 内部没有 padding</strong>；item 之间字节紧挨。</li>
+<li>rep index 条目按 1/2/4/8B 紧密排列。</li>
+<li>两个 buffer 的文件位置/长度来自 <code>ColumnMetadata.Page.buffer_offsets</code> / <code>buffer_sizes</code>，不写在 <code>FullZipLayout</code> 里。</li>
+</ul>
+<p>何时有 rep index：</p>
+<table>
+  <thead>
+      <tr>
+          <th>值类型</th>
+          <th>rep index</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>fixed-width 扁平，无 list</td>
+          <td>无</td>
+      </tr>
+      <tr>
+          <td>fixed-width 扁平，nullable</td>
+          <td>无（但 control word 有）</td>
+      </tr>
+      <tr>
+          <td>fixed-width 有 list</td>
+          <td>有</td>
+      </tr>
+      <tr>
+          <td>variable-width</td>
+          <td>总是有</td>
+      </tr>
+  </tbody>
+</table>
+<h3 class="heading" id="data-buffer-的逐项布局">
+  data buffer 的逐项布局
+  <a class="anchor" href="#data-buffer-%e7%9a%84%e9%80%90%e9%a1%b9%e5%b8%83%e5%b1%80">#</a>
+</h3>
+<p>如下图，data buffer中的每个item由以下三部分组成：</p>
+<ul>
+<li>control word：宽度为0 / 1 / 2 / 4 B，存储rep和dep，其中：</li>
+<li>length：存储这一个 value 的字节长度</li>
+<li>value：数据部分</li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">          item 0                    item 1
+</span></span><span class="line"><span class="cl">┌────────┬────────┬───────┬────────┬────────┬───────┐
+</span></span><span class="line"><span class="cl">│ ctrl   │ len?   │ value │ ctrl   │ len?   │ value │
+</span></span><span class="line"><span class="cl">└────────┴────────┴───────┴────────┴────────┴───────┘
+</span></span></code></pre></div><p>control word的详细规则如下：</p>
+<pre tabindex="0"><code>bits_rep = log2_ceil(max_rep)
+bits_def = log2_ceil(max_def)
+total    = bits_rep + bits_def
+</code></pre><p>control word每个位域的表示：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">rep 和 def 都有：
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  ┌────────────────┬────────────────┐
+</span></span><span class="line"><span class="cl">  │ rep (bits_rep) │ def (bits_def) │
+</span></span><span class="line"><span class="cl">  └────────────────┴────────────────┘
+</span></span><span class="line"><span class="cl">  word = (rep &lt;&lt; bits_def) | def
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">只有 rep：
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  ┌────────────────┐
+</span></span><span class="line"><span class="cl">  │      rep       │
+</span></span><span class="line"><span class="cl">  └────────────────┘
+</span></span><span class="line"><span class="cl">  word = rep
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">只有 def：
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  ┌────────────────┐
+</span></span><span class="line"><span class="cl">  │      def       │
+</span></span><span class="line"><span class="cl">  └────────────────┘
+</span></span><span class="line"><span class="cl">  word = def
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">两者都没有：
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">  不写 control word
+</span></span></code></pre></div><h3 class="heading" id="rep-index">
+  rep index
+  <a class="anchor" href="#rep-index">#</a>
+</h3>
+<p>rep index的布局如下：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[offset_0, offset_1, ..., offset_{rows-1}, offset_rows]
+</span></span></code></pre></div><p>说明：</p>
+<ul>
+<li>共 <strong><code>rows + 1</code></strong> 个条目。</li>
+<li>第 k 个条目 = 第 k 行第一个 level 条目（control word）在 data buffer 中的字节偏移。</li>
+<li>最后一个是整页 data buffer 的结束偏移。</li>
+<li>宽度 1 / 2 / 4 / 8 字节，小端。</li>
+<li>按最大偏移选最小宽度，只做 byte packing，不做通用压缩。</li>
+</ul>
+<h3 class="heading" id="小结">
+  小结
+  <a class="anchor" href="#%e5%b0%8f%e7%bb%93">#</a>
+</h3>
+<p>对比 MiniBlock，可以看到 FullZip 布局取消了 chunk 分组，把一页所有 item 放进一个流：</p>
+<ul>
+<li>顺序扫描 → 读一个连续 buffer，几乎没有块级开销</li>
+<li>随机访问 → 需要 rep index 跳到某一行</li>
+</ul>
+<h3 class="heading" id="写入流程">
+  写入流程
+  <a class="anchor" href="#%e5%86%99%e5%85%a5%e6%b5%81%e7%a8%8b">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">write_full_zip(level_entries, values):
+</span></span><span class="line"><span class="cl">    buf = []
+</span></span><span class="line"><span class="cl">    rep_index = []
+</span></span><span class="line"><span class="cl">    offset = 0
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    for (rep, def) in level_entries:
+</span></span><span class="line"><span class="cl">        append control_word(rep, def) to buf
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">        if is_new_row(rep):
+</span></span><span class="line"><span class="cl">            rep_index.append(offset)      # 记录本行起点
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">        if is_visible(def):
+</span></span><span class="line"><span class="cl">            if fixed:
+</span></span><span class="line"><span class="cl">                append value_slot to buf          # null 也写
+</span></span><span class="line"><span class="cl">            else if is_valid(def):
+</span></span><span class="line"><span class="cl">                append length to buf
+</span></span><span class="line"><span class="cl">                append value bytes to buf
+</span></span><span class="line"><span class="cl">            # variable + null: 不写 length/data
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">        offset = len(buf)
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    rep_index.append(len(buf))            # 整页终点
+</span></span></code></pre></div><h3 class="heading" id="读取策略">
+  读取策略
+  <a class="anchor" href="#%e8%af%bb%e5%8f%96%e7%ad%96%e7%95%a5">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">整页读：
+</span></span><span class="line"><span class="cl">  直接读整个 data buffer
+</span></span><span class="line"><span class="cl">  数据阶段 1 次 IOP
+</span></span><span class="line"><span class="cl">  不需要 rep index
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">部分行读，rep index 未缓存：
+</span></span><span class="line"><span class="cl">  1. 读 rep_index[row_start] 和 rep_index[row_end]
+</span></span><span class="line"><span class="cl">  2. 读 data[a .. b]
+</span></span><span class="line"><span class="cl">  → 2 次 IOP
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">部分行读，rep index 已缓存：
+</span></span><span class="line"><span class="cl">  直接算 a..b，读 data
+</span></span><span class="line"><span class="cl">  → 1 次 IOP
+</span></span></code></pre></div><h3 class="heading" id="例子-1">
+  例子
+  <a class="anchor" href="#%e4%be%8b%e5%ad%90-1">#</a>
+</h3>
+<h4 class="heading" id="schema-与数据">
+  Schema 与数据
+  <a class="anchor" href="#schema-%e4%b8%8e%e6%95%b0%e6%8d%ae">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">tags: list&lt;item: string&gt;     -- list 本身非 null，但可以是空列表；item 可空
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">row 0: [&#34;aaa&#34;, &#34;bb&#34;]
+</span></span><span class="line"><span class="cl">row 1: []
+</span></span><span class="line"><span class="cl">row 2: [&#34;ccc&#34;, null]
+</span></span><span class="line"><span class="cl">row 3: [&#34;dddd&#34;]
+</span></span></code></pre></div><h4 class="heading" id="repdef-层">
+  rep/def 层
+  <a class="anchor" href="#repdef-%e5%b1%82">#</a>
+</h4>
+<p>leaf-first：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">layers = [NullableItem, EmptyableList]
+</span></span><span class="line"><span class="cl">max_rep = 1
+</span></span><span class="line"><span class="cl">max_def = 2
+</span></span><span class="line"><span class="cl">max_visible_def = 1
+</span></span></code></pre></div><p>所以：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">bits_rep = log2_ceil(1) = 1
+</span></span><span class="line"><span class="cl">bits_def = log2_ceil(2) = 2
+</span></span><span class="line"><span class="cl">control word 宽 1 字节
+</span></span><span class="line"><span class="cl">word = (rep &lt;&lt; 2) | def
+</span></span></code></pre></div><h4 class="heading" id="level-条目">
+  level 条目
+  <a class="anchor" href="#level-%e6%9d%a1%e7%9b%ae">#</a>
+</h4>
+<table>
+  <thead>
+      <tr>
+          <th>条目</th>
+          <th>rep</th>
+          <th>def</th>
+          <th>word</th>
+          <th>含义</th>
+          <th>写入</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>row0 item0</td>
+          <td>1</td>
+          <td>0</td>
+          <td><code>0x04</code></td>
+          <td>新行，有效值</td>
+          <td>ctrl + len + <code>&quot;aaa&quot;</code></td>
+      </tr>
+      <tr>
+          <td>row0 item1</td>
+          <td>0</td>
+          <td>0</td>
+          <td><code>0x00</code></td>
+          <td>同行，有效值</td>
+          <td>ctrl + len + <code>&quot;bb&quot;</code></td>
+      </tr>
+      <tr>
+          <td>row1</td>
+          <td>1</td>
+          <td>2</td>
+          <td><code>0x06</code></td>
+          <td>新行，空 list</td>
+          <td>ctrl only</td>
+      </tr>
+      <tr>
+          <td>row2 item0</td>
+          <td>1</td>
+          <td>0</td>
+          <td><code>0x04</code></td>
+          <td>新行，有效值</td>
+          <td>ctrl + len + <code>&quot;ccc&quot;</code></td>
+      </tr>
+      <tr>
+          <td>row2 item1</td>
+          <td>0</td>
+          <td>1</td>
+          <td><code>0x01</code></td>
+          <td>同行，null</td>
+          <td>ctrl only</td>
+      </tr>
+      <tr>
+          <td>row3 item0</td>
+          <td>1</td>
+          <td>0</td>
+          <td><code>0x04</code></td>
+          <td>新行，有效值</td>
+          <td>ctrl + len + <code>&quot;dddd&quot;</code></td>
+      </tr>
+  </tbody>
+</table>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">num_items         = 6
+</span></span><span class="line"><span class="cl">num_visible_items = 5
+</span></span></code></pre></div><h4 class="heading" id="data-buffer">
+  data buffer
+  <a class="anchor" href="#data-buffer">#</a>
+</h4>
+<p>length 用 4 字节：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">off  bytes            meaning
+</span></span><span class="line"><span class="cl">0    04               ctrl: rep=1 def=0
+</span></span><span class="line"><span class="cl">1    03 00 00 00      len=3
+</span></span><span class="line"><span class="cl">5    61 61 61         &#34;aaa&#34;
+</span></span><span class="line"><span class="cl">8    00               ctrl: rep=0 def=0
+</span></span><span class="line"><span class="cl">9    02 00 00 00      len=2
+</span></span><span class="line"><span class="cl">13   62 62            &#34;bb&#34;
+</span></span><span class="line"><span class="cl">15   06               ctrl: rep=1 def=2（空 list）
+</span></span><span class="line"><span class="cl">16   04               ctrl: rep=1 def=0
+</span></span><span class="line"><span class="cl">17   03 00 00 00      len=3
+</span></span><span class="line"><span class="cl">21   63 63 63         &#34;ccc&#34;
+</span></span><span class="line"><span class="cl">24   01               ctrl: rep=0 def=1（null）
+</span></span><span class="line"><span class="cl">25   04               ctrl: rep=1 def=0
+</span></span><span class="line"><span class="cl">26   04 00 00 00      len=4
+</span></span><span class="line"><span class="cl">30   64 64 64 64      &#34;dddd&#34;
+</span></span><span class="line"><span class="cl">34   （结束）
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">data buffer 总长 = 34 字节
+</span></span></code></pre></div><h4 class="heading" id="rep-index-1">
+  rep index
+  <a class="anchor" href="#rep-index-1">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[0, 15, 16, 25, 34]
+</span></span></code></pre></div><p>最大 34 &lt; 256，所以每个条目 1 字节：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">00 0F 10 19 22
+</span></span></code></pre></div><h4 class="heading" id="随机读">
+  随机读
+  <a class="anchor" href="#%e9%9a%8f%e6%9c%ba%e8%af%bb">#</a>
+</h4>
+<p>假如要读行区间 <code>[2, 3)</code>（即只读第 2 行），流程是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">a = rep_index[2] = 16
+</span></span><span class="line"><span class="cl">b = rep_index[3] = 25
+</span></span><span class="line"><span class="cl">read data[16 .. 25] = 04 03 00 00 00 63 63 63 01
+</span></span></code></pre></div><p>解码：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">04 → rep=1 def=0 → 新行，有效 → len=3, &#34;ccc&#34;
+</span></span><span class="line"><span class="cl">01 → rep=0 def=1 → 同行，null → 无 length/data
+</span></span></code></pre></div><h4 class="heading" id="protobuf">
+  Protobuf
+  <a class="anchor" href="#protobuf">#</a>
+</h4>
+<p>FullZip 布局的 proto 定义是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-proto" data-lang="proto"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">FullZipLayout</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">bits_rep</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">bits_def</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">oneof</span> <span class="n">details</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>    <span class="kt">uint32</span> <span class="n">bits_per_value</span> <span class="o">=</span> <span class="mi">3</span><span class="p">;</span>   <span class="c1">// fixed-width
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>    <span class="kt">uint32</span> <span class="n">bits_per_offset</span> <span class="o">=</span> <span class="mi">4</span><span class="p">;</span>  <span class="c1">// variable-width，32 或 64
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>  <span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">num_items</span> <span class="o">=</span> <span class="mi">5</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">uint32</span> <span class="n">num_visible_items</span> <span class="o">=</span> <span class="mi">6</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="n">CompressiveEncoding</span> <span class="n">value_compression</span> <span class="o">=</span> <span class="mi">7</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="n">RepDefLayer</span> <span class="n">layers</span> <span class="o">=</span> <span class="mi">8</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>根据这个proto定义，这个例子中的对应数据如下：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">bits_rep            = 1
+</span></span><span class="line"><span class="cl">bits_def            = 2
+</span></span><span class="line"><span class="cl">details             = bits_per_offset(32)
+</span></span><span class="line"><span class="cl">num_items           = 6
+</span></span><span class="line"><span class="cl">num_visible_items   = 5
+</span></span><span class="line"><span class="cl">value_compression   = variable
+</span></span><span class="line"><span class="cl">layers              = [NullableItem, EmptyableList]
+</span></span></code></pre></div><hr>
+<h2 class="heading" id="constant">
+  Constant
+  <a class="anchor" href="#constant">#</a>
+</h2>
+<p>整页所有可见值相同，或全为 null 时，采用 Constant 布局。它有两种存法：</p>
+<ul>
+<li>≤ 32 字节  → 内联进 PageLayout 的 <code>inline_value</code> 字段，不占 buffer</li>
+<li>&gt; 32 字节  → 单独一个 scalar value buffer</li>
+</ul>
+<p>buffer 数量与 <code>inline_value</code> 的组合是固定的，其余组合都视为非法：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">inline_value 存在，无 rep/def   → 0 个 buffer
+</span></span><span class="line"><span class="cl">inline_value 存在，有 rep/def   → 2 个 buffer（rep、def）
+</span></span><span class="line"><span class="cl">inline_value 不存在，无 rep/def → 1 个 buffer（scalar value）
+</span></span><span class="line"><span class="cl">inline_value 不存在，有 rep/def → 3 个 buffer（scalar value、rep、def）
+</span></span></code></pre></div><p>这四种组合覆盖了所有合法情形，所以 buffer 数只会是 0、1、2 或 3。</p>
+<p>全 null 页还要分成两支：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">SimpleAllNull    只有 NullableItem 一层，不需要 rep/def 流
+</span></span><span class="line"><span class="cl">ComplexAllNull   存在 list 嵌套等结构，必须存 rep/def 才能区分「null」与「空列表」
+</span></span></code></pre></div><h2 class="heading" id="blob">
+  Blob
+  <a class="anchor" href="#blob">#</a>
+</h2>
+<p>值大到「一页只装得下几行」时，就不该留在页里了。Blob 布局把真正的字节写到页外的独立区域，页内只留描述符：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">buffer 0   描述符数组，由 inner_layout 描述
+</span></span><span class="line"><span class="cl">           通常是 packed struct&lt;position: u64, size: u64&gt;
+</span></span></code></pre></div><p><code>BlobLayout</code> 里嵌套了一个完整的 <code>PageLayout</code>（<code>inner_layout</code>），所以这是<strong>递归</strong>结构：描述符本身可以用 MiniBlock 来存，享受块索引带来的随机访问。</p>
+<p>读取时是两步：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">1. 解描述符 → (position, size)
+</span></span><span class="line"><span class="cl">2. 按 (position, size) 去外置区做一次 range read
+</span></span></code></pre></div><h2 class="heading" id="sparse">
+  Sparse
+  <a class="anchor" href="#sparse">#</a>
+</h2>
+<p>Lance 2.3 引入。前面几种布局都把结构（list 嵌套、null）编码成 rep/def 流，Sparse 换了个思路：<strong>直接记录槽位映射</strong>，不解 rep/def。</p>
+<h3 class="heading" id="整体布局-1">
+  整体布局
+  <a class="anchor" href="#%e6%95%b4%e4%bd%93%e5%b8%83%e5%b1%80-1">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Sparse 页
+</span></span><span class="line"><span class="cl">├─ buffer 0   value chunk  元数据（每 chunk 8 字节）
+</span></span><span class="line"><span class="cl">├─ buffer 1   值 chunk     mini-block 压缩
+</span></span><span class="line"><span class="cl">└─ buffer 2+  结构层       每层一个 buffer
+</span></span></code></pre></div><p>buffer 0 的每个条目是两个 u32，而不是像 MiniBlock 那样把信息压进一个 16/32 位字：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">u32  chunk_size / 8 - 1
+</span></span><span class="line"><span class="cl">u32  该 chunk 的可见值数
+</span></span></code></pre></div><p>块大小必须是 8 的倍数，每个 chunk 最多 32768 个可见值。<code>has_large_chunk</code> 决定 chunk 内值 buffer 的长度字段用 u16 还是 u32。</p>
+<h3 class="heading" id="结构层用域描述">
+  结构层用「域」描述
+  <a class="anchor" href="#%e7%bb%93%e6%9e%84%e5%b1%82%e7%94%a8%e5%9f%9f%e6%8f%8f%e8%bf%b0">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">domain 0（顶层行）→ domain 1 → ... → domain N（叶子值槽位）
+</span></span></code></pre></div><p>每一层三选一：</p>
+<table>
+  <thead>
+      <tr>
+          <th>层类型</th>
+          <th>记录什么</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td><code>SparseValidityLayer</code></td>
+          <td>该层槽位的有效性（存 null 位置或 valid 位置，二选一）</td>
+      </tr>
+      <tr>
+          <td><code>SparseListLayer</code></td>
+          <td>非空父槽位集合 + 每个父槽位的孩子数，未列出的父槽位即空 list</td>
+      </tr>
+      <tr>
+          <td><code>SparseFixedSizeListLayer</code></td>
+          <td>固定的 <code>dimension</code>，孩子域大小 = 槽位数 × dimension</td>
+      </tr>
+  </tbody>
+</table>
+<h3 class="heading" id="与-miniblock-的区别">
+  与 MiniBlock 的区别
+  <a class="anchor" href="#%e4%b8%8e-miniblock-%e7%9a%84%e5%8c%ba%e5%88%ab">#</a>
+</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">MiniBlock：结构 → rep/def 流 → 随机访问要先解流才能定位
+</span></span><span class="line"><span class="cl">Sparse   ：结构 → 独立的层 buffer → 按层投影即可定位
+</span></span></code></pre></div><p>初始化时把 buffer 0 和全部结构 buffer 载入并归一化成 page plan 缓存起来，值 payload（buffer 1）不加载。投影目标行区间后，只读与叶子区间相交的值 chunk；若最终没有叶子区间，仅凭结构 plan 重建 offsets 与 validity，完全不碰 buffer 1。</p>
+<p>代价是元数据更占空间（8 字节/chunk 对 2~4 字节/chunk），换来的是嵌套结构下不必先解 rep/def。</p>
+<h2 class="heading" id="五种布局对比">
+  五种布局对比
+  <a class="anchor" href="#%e4%ba%94%e7%a7%8d%e5%b8%83%e5%b1%80%e5%af%b9%e6%af%94">#</a>
+</h2>
+<table>
+  <thead>
+      <tr>
+          <th>布局</th>
+          <th>buffer 数</th>
+          <th>随机访问粒度</th>
+          <th>压缩自由度</th>
+          <th>适用</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>MiniBlock</td>
+          <td>2 + 字典 + rep index</td>
+          <td>一个 chunk（约 4 KiB）</td>
+          <td>块级，任意压缩</td>
+          <td>绝大多数类型</td>
+      </tr>
+      <tr>
+          <td>FullZip</td>
+          <td>1 + rep index</td>
+          <td>一个值 / 一行</td>
+          <td>仅逐值透明压缩</td>
+          <td>大值、embedding</td>
+      </tr>
+      <tr>
+          <td>Constant</td>
+          <td>0 / 1 / 2 / 3</td>
+          <td>不需要额外 I/O</td>
+          <td>无</td>
+          <td>常量列、全 null</td>
+      </tr>
+      <tr>
+          <td>Blob</td>
+          <td>1（描述符）</td>
+          <td>描述符 + 外置一次</td>
+          <td>任意</td>
+          <td>图片、视频、大二进制</td>
+      </tr>
+      <tr>
+          <td>Sparse</td>
+          <td>2 + 结构层</td>
+          <td>一个值 chunk</td>
+          <td>块级</td>
+          <td>2.3+ 的复杂嵌套</td>
+      </tr>
+  </tbody>
+</table>
+<p>这五种布局的边界，画在「值的大小」这个维度上：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">&lt; 256 字节      切块，块索引便宜，粒度细          → MiniBlock
+</span></span><span class="line"><span class="cl">256 B ~ 数十 KB 不切块，逐值定位                  → FullZip
+</span></span><span class="line"><span class="cl">超大二进制      挪出页外，页内只留 16 字节描述符    → Blob
+</span></span><span class="line"><span class="cl">恒定            什么都不用存                      → Constant
+</span></span></code></pre></div><p>如果只保留一种布局，就必须在「块头开销」和「定位粒度」之间二选一：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">只用 MiniBlock：embedding 每 4096 个值就要付一份块头
+</span></span><span class="line"><span class="cl">只用 FullZip  ：窄列每读一个值都要定位，且失去压缩自由
+</span></span></code></pre></div><p>自适应布局的意义，是让写入端按数据形态挑代价，而不是强制所有列付同一种代价。</p>
 
     
     
@@ -563,6 +1066,11 @@ chunk_start[k+1] = chunk_start[k] + chunk_bytes[k]
 
 <div class="text-center">
     <p class="text-sm text-tertiary-text"> @2018 codedump <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener noreferrer" target="_blank">CC BY-SA</a>Powered by<a href="https://gohugo.io/">Hugo</a>and<a href="https://github.com/tomfran/typo">typo</a>
+
+Also translated in 
+    
+     <a href="/en/post/20261121-lance-3/">English </a>
+    
 
 </div>
 
