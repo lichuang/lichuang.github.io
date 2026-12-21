@@ -2,7 +2,7 @@
 <html lang="zh"
   dir="ltr">
 
-<head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+<head>
   <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 
@@ -10,11 +10,11 @@
 
 
 
-<link rel="icon" type="image/ico" href="http://localhost:1313//favicon.ico">
-<link rel="icon" type="image/png" sizes="16x16" href="http://localhost:1313//favicon-16x16.png">
-<link rel="icon" type="image/png" sizes="32x32" href="http://localhost:1313//favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="http://localhost:1313//android-chrome-192x192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="http://localhost:1313//apple-touch-icon.png">
+<link rel="icon" type="image/ico" href="https://www.codedump.info//favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="https://www.codedump.info//favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="https://www.codedump.info//favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://www.codedump.info//android-chrome-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://www.codedump.info//apple-touch-icon.png">
 
 <meta name="description" content="深入理解列式格式的常见概念：重复级别和定义级别。"/>
 
@@ -26,11 +26,16 @@
     
 </title>
 
-<link rel="canonical" href="http://localhost:1313/zh/post/20261212-lance-4/"/>
+<link rel="canonical" href="https://www.codedump.info/zh/post/20261212-lance-4/"/>
 
 
 
-<meta property="og:url" content="http://localhost:1313/zh/post/20261212-lance-4/">
+<link rel="alternate" hreflang="en" href="https://www.codedump.info/en/post/20261212-lance-4/"/>
+
+<link rel="alternate" hreflang="x-default" href="https://www.codedump.info/zh/post/20261212-lance-4/"/>
+
+
+<meta property="og:url" content="https://www.codedump.info/zh/post/20261212-lance-4/">
   <meta property="og:site_name" content="codedump notes">
   <meta property="og:title" content="理解Lance（四）Repetition & Definition Levels">
   <meta property="og:description" content="深入理解列式格式的常见概念：重复级别和定义级别。">
@@ -72,6 +77,10 @@
 
 
 
+
+
+
+
 </head>
 
 
@@ -91,7 +100,7 @@
     
 
     <h1 class="header-title">
-        <a href="http://localhost:1313/">codedump notes</a>
+        <a href="https://www.codedump.info/">codedump notes</a>
     </h1>
 
     <div class="flex">
@@ -184,27 +193,27 @@
   <div class="single-tags">
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%AD%98%E5%82%A8/">#存储</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%AD%98%E5%82%A8/">#存储</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%AD%98%E5%82%A8%E5%BC%95%E6%93%8E/">#存储引擎</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%AD%98%E5%82%A8%E5%BC%95%E6%93%8E/">#存储引擎</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/lance/">#Lance</a>
+      <a href="https://www.codedump.info/zh/tags/lance/">#Lance</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%88%97%E5%BC%8F%E5%AD%98%E5%82%A8/">#列式存储</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%88%97%E5%BC%8F%E5%AD%98%E5%82%A8/">#列式存储</a>
     </span>
     
     
     <span>
-      <a href="http://localhost:1313/zh/tags/%E5%AF%B9%E8%B1%A1%E5%AD%98%E5%82%A8/">#对象存储</a>
+      <a href="https://www.codedump.info/zh/tags/%E5%AF%B9%E8%B1%A1%E5%AD%98%E5%82%A8/">#对象存储</a>
     </span>
     
     
@@ -220,6 +229,46 @@
     <p><strong>Table of contents</strong></p>
     <nav id="TableOfContents">
   <ul>
+    <li><a href="#解决什么问题">解决什么问题？</a></li>
+    <li><a href="#arrow的解法">Arrow的解法</a>
+      <ul>
+        <li><a href="#arrow-中的数组结构">Arrow 中的数组结构</a></li>
+        <li><a href="#使用-offsets-表示数组边界">使用 offsets 表示数组边界</a></li>
+        <li><a href="#使用-validity-bitmap-表示-null">使用 validity bitmap 表示 null</a></li>
+        <li><a href="#区分空数组null-数组和-null-元素">区分空数组、null 数组和 null 元素</a>
+          <ul>
+            <li><a href="#空数组">空数组</a></li>
+            <li><a href="#null-数组">null 数组</a></li>
+            <li><a href="#数组元素为-null">数组元素为 null</a></li>
+            <li><a href="#元素存在但字段为-null">元素存在，但字段为 null</a></li>
+          </ul>
+        </li>
+        <li><a href="#不同嵌套类型的表达方式">不同嵌套类型的表达方式</a></li>
+        <li><a href="#多层-list-示例">多层 List 示例</a></li>
+        <li><a href="#arrow-的代价">Arrow 的代价</a></li>
+      </ul>
+    </li>
+    <li><a href="#repetition--definition-levels">Repetition &amp; Definition Levels</a>
+      <ul>
+        <li><a href="#定义">定义</a></li>
+        <li><a href="#definition-levels-取代-validity-数组">Definition Levels 取代 Validity 数组</a></li>
+        <li><a href="#repetition-levels-取代-offsets-数组">Repetition Levels 取代 Offsets 数组</a></li>
+        <li><a href="#完整的读取例子">完整的读取例子</a>
+          <ul>
+            <li><a href="#1-重建代码">1. 重建代码</a></li>
+            <li><a href="#2-逐步执行过程">2. 逐步执行过程</a></li>
+            <li><a href="#3-核心读取规则">3. 核心读取规则</a></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><a href="#与-parquet-的编号差异">与 Parquet 的编号差异</a>
+      <ul>
+        <li><a href="#definition-level-的对比">Definition Level 的对比</a></li>
+        <li><a href="#repetition-level-的对比">Repetition Level 的对比</a></li>
+        <li><a href="#结论">结论</a></li>
+      </ul>
+    </li>
     <li><a href="#参考">参考</a></li>
   </ul>
 </nav>
@@ -229,12 +278,858 @@
   
 
   <div class="single-content">
-    <h2 class="heading" id="参考">
+    <h2 class="heading" id="解决什么问题">
+  解决什么问题？
+  <a class="anchor" href="#%e8%a7%a3%e5%86%b3%e4%bb%80%e4%b9%88%e9%97%ae%e9%a2%98">#</a>
+</h2>
+<p>Lance 是列存格式。与之对应的是行存格式，两者的区别是：行存将一行数据存储在一起，而列存是把同一列的数据存储在一起。</p>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+<figure class="">
+
+    <div>
+        <img loading="lazy" decoding="async" alt="行存格式对比列存格式，相同颜色的方块表示同一列" src="/media/imgs/20261212-lance-4/row-vs-column.png" >
+    </div>
+
+    
+    <div class="caption-container">
+        <figcaption> 行存格式对比列存格式，相同颜色的方块表示同一列 </figcaption>
+    </div>
+    
+</figure>
+</p>
+<p>与传统的行存相比，列存有以下的优势：</p>
+<ul>
+<li>很多时候一个查询并不会查询一行中的所有数据（尤其是有多个列的宽表），采用行存则会读取到很多与这次查询无关的列，增加很多 I/O。</li>
+<li>把同一列数据放在一起存储，因为同一列数据肯定是相同类型，可以更好地压缩数据。</li>
+</ul>
+<p>然而，对于嵌套数据而言，当被拆成多个列存储后，要解决<strong>如何无损还原原来的记录结构</strong>的问题。</p>
+<p>以下面的结构体为例来说明问题，它的 protobuf 定义如下：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-protobuf" data-lang="protobuf"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">User</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">int32</span> <span class="n">id</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="n">Phone</span> <span class="n">phones</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="kd">message</span> <span class="nc">Phone</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">optional</span> <span class="kt">string</span> <span class="n">number</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>根据这个结构定义，可能有如下的 json 数据：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">[</span>
+</span></span><span class="line"><span class="cl">  <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;id&#34;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{},</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;333&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="p">]</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;id&#34;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl">  <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">]</span>
+</span></span></code></pre></div><p>将 phones.number 单独存成一列时，非空值只有：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">111,333
+</span></span></code></pre></div><p>仅凭这两个值，无法知道：</p>
+<ul>
+<li>它们属于同一条记录，还是不同记录；</li>
+<li>是否属于同一个数组；</li>
+<li>中间是否有一个 number 为 null 的元素；</li>
+<li>第二条记录是 phones 为空数组，还是存在元素但 number 为 null。</li>
+</ul>
+<h2 class="heading" id="arrow的解法">
+  Arrow的解法
+  <a class="anchor" href="#arrow%e7%9a%84%e8%a7%a3%e6%b3%95">#</a>
+</h2>
+<p>在继续讨论磁盘列存如何解决上面的嵌套格式数据问题之前，我们先来看看内存中的列存格式Arrow如何解决该问题，稍后再解释为什么它的做法不适合磁盘上的列存格式。</p>
+<p>简而言之，Arrow的做法是：<strong>保留完整的嵌套数组结构，用 offsets、validity bitmap 和 child arrays 表达层级关系</strong>。</p>
+<h3 class="heading" id="arrow-中的数组结构">
+  Arrow 中的数组结构
+  <a class="anchor" href="#arrow-%e4%b8%ad%e7%9a%84%e6%95%b0%e7%bb%84%e7%bb%93%e6%9e%84">#</a>
+</h3>
+<p>Arrow 大致会将 <code>phones</code> 保存为以下结构：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones: ListArray，长度为 2
+</span></span><span class="line"><span class="cl">├── validity: [1, 1]
+</span></span><span class="line"><span class="cl">├── offsets:  [0, 3, 3]
+</span></span><span class="line"><span class="cl">└── values: StructArray，长度为 3
+</span></span><span class="line"><span class="cl">    ├── validity: [1, 1, 1]
+</span></span><span class="line"><span class="cl">    └── number: StringArray，长度为 3
+</span></span><span class="line"><span class="cl">        ├── validity: [1, 0, 1]
+</span></span><span class="line"><span class="cl">        └── values:   [&#34;111&#34;, 无效值, &#34;333&#34;]
+</span></span></code></pre></div><p>这里每一层数组都有自己的长度、类型和 buffer：</p>
+<ul>
+<li>外层 <code>ListArray</code> 对应两条顶层记录；</li>
+<li>中间的 <code>StructArray</code> 对应三个 <code>phones</code> 元素；</li>
+<li>内层 <code>StringArray</code> 对应三个 <code>number</code> 字段位置。</li>
+</ul>
+<p>其中，第二个 <code>number</code> 为 null。null 位置的实际数据 buffer 内容可以是任意值，不能读取，必须以 validity bitmap 为准。</p>
+<h3 class="heading" id="使用-offsets-表示数组边界">
+  使用 offsets 表示数组边界
+  <a class="anchor" href="#%e4%bd%bf%e7%94%a8-offsets-%e8%a1%a8%e7%a4%ba%e6%95%b0%e7%bb%84%e8%be%b9%e7%95%8c">#</a>
+</h3>
+<p><code>ListArray</code> 最重要的结构信息是 offsets：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">offsets = [0, 3, 3]
+</span></span></code></pre></div><p>对于长度为 <code>n</code> 的 ListArray，通常会有 <code>n + 1</code> 个 offset。第 <code>i</code> 个数组的子元素范围是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">values[offsets[i] : offsets[i + 1]]
+</span></span></code></pre></div><p>因此，本例中：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">第 1 条记录：values[0:3]，包含 3 个 phones 元素
+</span></span><span class="line"><span class="cl">第 2 条记录：values[3:3]，包含 0 个 phones 元素
+</span></span></code></pre></div><p>由此可以直接知道：</p>
+<ul>
+<li>每个顶层记录包含多少个数组元素；</li>
+<li>数组元素在子数组中的起止位置；</li>
+<li>新记录和新数组从哪里开始；</li>
+<li>一个数组是否为空。</li>
+</ul>
+<h3 class="heading" id="使用-validity-bitmap-表示-null">
+  使用 validity bitmap 表示 null
+  <a class="anchor" href="#%e4%bd%bf%e7%94%a8-validity-bitmap-%e8%a1%a8%e7%a4%ba-null">#</a>
+</h3>
+<p>Arrow 中的数组通常可以带有一个 validity bitmap，用来表示每个逻辑位置是否有效。</p>
+<p>本例中：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">number.validity = [1, 0, 1]
+</span></span></code></pre></div><p>表示：</p>
+<table>
+  <thead>
+      <tr>
+          <th style="text-align: right">元素位置</th>
+          <th style="text-align: right">validity</th>
+          <th>含义</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">1</td>
+          <td><code>number</code> 存在，值为 <code>&quot;111&quot;</code></td>
+      </tr>
+      <tr>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">0</td>
+          <td><code>number</code> 为 null</td>
+      </tr>
+      <tr>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">1</td>
+          <td><code>number</code> 存在，值为 <code>&quot;333&quot;</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>同时：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">StructArray.validity = [1, 1, 1]
+</span></span></code></pre></div><p>表示三个 phone 对象本身都有效。第二个元素是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{}</span>
+</span></span></code></pre></div><p>即对象存在，但它的 <code>number</code> 字段为 null，而不是整个对象为 null。</p>
+<p>如果第二个 phone 元素本身是 null，则对应位置的 <strong>StructArray validity</strong> 也应该被标记为无效。</p>
+<p>因此，Arrow 的做法是：</p>
+<blockquote>
+<p><strong>让每一个嵌套层级分别维护自己的 validity，从而组合出完整的路径有效状态。</strong></p></blockquote>
+<h3 class="heading" id="区分空数组null-数组和-null-元素">
+  区分空数组、null 数组和 null 元素
+  <a class="anchor" href="#%e5%8c%ba%e5%88%86%e7%a9%ba%e6%95%b0%e7%bb%84null-%e6%95%b0%e7%bb%84%e5%92%8c-null-%e5%85%83%e7%b4%a0">#</a>
+</h3>
+<p>Arrow 可以区分以下几种在扁平化后容易混淆的情况。</p>
+<h4 class="heading" id="空数组">
+  空数组
+  <a class="anchor" href="#%e7%a9%ba%e6%95%b0%e7%bb%84">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>表示方式：</p>
+<ul>
+<li>ListArray 在当前记录上有效；</li>
+<li>当前记录对应的起止 offset 相等；</li>
+<li>不包含任何子元素。</li>
+</ul>
+<p>即：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">validity = 1
+</span></span><span class="line"><span class="cl">start offset = end offset
+</span></span></code></pre></div><h4 class="heading" id="null-数组">
+  null 数组
+  <a class="anchor" href="#null-%e6%95%b0%e7%bb%84">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="kc">null</span> <span class="p">}</span>
+</span></span></code></pre></div><p>表示方式：</p>
+<ul>
+<li>ListArray 在当前记录上的 validity 为 0；</li>
+<li>对应 offsets 通常也相等，不引用实际的子元素。</li>
+</ul>
+<p>即：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">validity = 0
+</span></span><span class="line"><span class="cl">start offset = end offset（通常如此）
+</span></span></code></pre></div><p>因此，空数组和 null 数组的关键区别是 <strong>父级 ListArray 的 validity</strong>。</p>
+<h4 class="heading" id="数组元素为-null">
+  数组元素为 null
+  <a class="anchor" href="#%e6%95%b0%e7%bb%84%e5%85%83%e7%b4%a0%e4%b8%ba-null">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span><span class="kc">null</span><span class="p">]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>表示方式：</p>
+<ul>
+<li>外层 ListArray 有效；</li>
+<li>offsets 表明当前数组包含一个元素；</li>
+<li>子 StructArray 在该元素位置的 validity 为 0。</li>
+</ul>
+<h4 class="heading" id="元素存在但字段为-null">
+  元素存在，但字段为 null
+  <a class="anchor" href="#%e5%85%83%e7%b4%a0%e5%ad%98%e5%9c%a8%e4%bd%86%e5%ad%97%e6%ae%b5%e4%b8%ba-null">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[{}]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>或者：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[{</span> <span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="kc">null</span> <span class="p">}]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>表示方式：</p>
+<ul>
+<li>外层 ListArray 有效；</li>
+<li>offsets 表明当前数组包含一个元素；</li>
+<li>子 StructArray 在该位置有效；</li>
+<li><code>number</code> 子数组在该位置的 validity 为 0。</li>
+</ul>
+<hr>
+<h3 class="heading" id="不同嵌套类型的表达方式">
+  不同嵌套类型的表达方式
+  <a class="anchor" href="#%e4%b8%8d%e5%90%8c%e5%b5%8c%e5%a5%97%e7%b1%bb%e5%9e%8b%e7%9a%84%e8%a1%a8%e8%be%be%e6%96%b9%e5%bc%8f">#</a>
+</h3>
+<p>下表总结了Arrow对不同嵌套类型的表示方式：</p>
+<table>
+  <thead>
+      <tr>
+          <th>嵌套类型</th>
+          <th>Arrow 的主要表达方式</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>可空字段</td>
+          <td>当前 Array 的 validity bitmap</td>
+      </tr>
+      <tr>
+          <td>Struct</td>
+          <td>一个 StructArray 加多个平行的 child arrays，各子数组具有相同的逻辑长度</td>
+      </tr>
+      <tr>
+          <td>List</td>
+          <td>offsets buffer 加一个 values child array</td>
+      </tr>
+      <tr>
+          <td>FixedSizeList</td>
+          <td>固定元素个数加一个 values child array，不需要逐行 offsets</td>
+      </tr>
+      <tr>
+          <td>多层 List</td>
+          <td>每一级 ListArray 都维护自己的 offsets，并指向下一级 child array</td>
+      </tr>
+      <tr>
+          <td>Union</td>
+          <td>type ids，根据 Union 类型还可能需要 offsets</td>
+      </tr>
+      <tr>
+          <td>Map</td>
+          <td>通常表示为 List，其子元素是由 key 和 value 组成的 Struct</td>
+      </tr>
+  </tbody>
+</table>
+<h3 class="heading" id="多层-list-示例">
+  多层 List 示例
+  <a class="anchor" href="#%e5%a4%9a%e5%b1%82-list-%e7%a4%ba%e4%be%8b">#</a>
+</h3>
+<p>对于：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">List&lt;List&lt;Int64&gt;&gt;
+</span></span></code></pre></div><p>Arrow 会使用两级 ListArray：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">外层 ListArray
+</span></span><span class="line"><span class="cl">├── 外层 offsets：确定每条记录包含哪些内层数组
+</span></span><span class="line"><span class="cl">└── 内层 ListArray
+</span></span><span class="line"><span class="cl">    ├── 内层 offsets：确定每个内层数组包含哪些整数
+</span></span><span class="line"><span class="cl">    └── Int64Array：保存实际的整数值
+</span></span></code></pre></div><p>每一级 offsets 只负责当前层级的边界，不需要为每个整数记录一条完整的重复路径。</p>
+<h3 class="heading" id="arrow-的代价">
+  Arrow 的代价
+  <a class="anchor" href="#arrow-%e7%9a%84%e4%bb%a3%e4%bb%b7">#</a>
+</h3>
+<p>在Arrow的设计中，每一层 <code>List</code> 的 <code>offsets</code> 只有一份，所有叶子共享。在上面的例子中，<code>phones.offsets</code>的数据为：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[0, 3, 3]
+</span></span></code></pre></div><p>它统一描述了整个<code>phones</code>数组的结构，而不是给每个<code>number</code>都重复保存一份归属信息。</p>
+<p>如果不用共享的父级结构，而是让每个叶子值自己携带完整位置，可能会变成：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">number 0：
+</span></span><span class="line"><span class="cl">  user_index = 0
+</span></span><span class="line"><span class="cl">  phone_index = 0
+</span></span><span class="line"><span class="cl">  value = &#34;111&#34;
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">number 1：
+</span></span><span class="line"><span class="cl">  user_index = 0
+</span></span><span class="line"><span class="cl">  phone_index = 1
+</span></span><span class="line"><span class="cl">  value = null
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">number 2：
+</span></span><span class="line"><span class="cl">  user_index = 0
+</span></span><span class="line"><span class="cl">  phone_index = 2
+</span></span><span class="line"><span class="cl">  value = &#34;333&#34;
+</span></span></code></pre></div><p>这里每个 number 都重复携带以下的数据：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">属于哪个 User
+</span></span><span class="line"><span class="cl">属于哪个 Phone
+</span></span><span class="line"><span class="cl">父级结构是否有效
+</span></span></code></pre></div><p>Arrow 则把这些信息提取到公共的父级数组中：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones.offsets：统一描述 User 和 Phone 的归属关系
+</span></span><span class="line"><span class="cl">number.validity：只描述 number 自身是否有效
+</span></span><span class="line"><span class="cl">number.offsets：只描述字符串边界
+</span></span><span class="line"><span class="cl">number.chars：只保存字符串内容
+</span></span></code></pre></div><p>可以看到，父级数组共享数据，节省了内存，但是付出的代价是：查询一个数据，需要访问多块内存地址才能得到数据。仍然以前面的数据为例，现在假设只读取 <code>User 1</code> 的所有 <code>phones.number</code>，虽然逻辑上只读取一个字段，但读取器需要访问多个 buffer：</p>
+<ol>
+<li>找到<code>User 1</code>的<code>Phone</code>范围：读取<code>phones.offsets</code>数组</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">  phones.offsets[0] = 0
+</span></span><span class="line"><span class="cl">  phones.offsets[1] = 3
+</span></span></code></pre></div><p>确定 User 1 对应：number[0:3]</p>
+<ol start="2">
+<li>判断哪些 number 有效：读取<code>validity</code>数组</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">  number.validity[0:3] = [1, 0, 1]
+</span></span></code></pre></div><p>确定第二个 number 未设置。</p>
+<ol start="3">
+<li>确定字符串边界：读取<code>number.offsets</code>数组：</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">  number.offsets[0:4] = [0, 3, 3, 6]
+</span></span></code></pre></div><ol start="4">
+<li>读取字符串内容：最后一步读取<code>number.chars</code>数组</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">number.chars[0:3] = &#34;111&#34;
+</span></span><span class="line"><span class="cl">number.chars[3:6] = &#34;333&#34;
+</span></span></code></pre></div><p>从上面的流程可以看到，这次读取的流程变成了：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones.offsets
+</span></span><span class="line"><span class="cl">      ↓
+</span></span><span class="line"><span class="cl">number.validity
+</span></span><span class="line"><span class="cl">      ↓
+</span></span><span class="line"><span class="cl">number.offsets
+</span></span><span class="line"><span class="cl">      ↓
+</span></span><span class="line"><span class="cl">number.chars
+</span></span></code></pre></div><p>因此，数据共享导致了以下的结果：</p>
+<ul>
+<li>更紧凑、节省的内存使用</li>
+<li>数据更加分散，一个叶子字段的值、null 状态、字符串边界以及它所属的 User，分别保存在不同的 buffer 中。</li>
+</ul>
+<p>由于 Arrow 的数据都在内存中，这通常不会是一个大问题。但是如果是一个磁盘结构，数据分散意味着会产生多次 I/O 操作。因为这个原因，面向磁盘的列存格式需要另外的结构，于是引入了这篇文章的主题：Repetition &amp; Definition Levels</p>
+<h2 class="heading" id="repetition--definition-levels">
+  Repetition &amp; Definition Levels
+  <a class="anchor" href="#repetition--definition-levels">#</a>
+</h2>
+<h3 class="heading" id="定义">
+  定义
+  <a class="anchor" href="#%e5%ae%9a%e4%b9%89">#</a>
+</h3>
+<p>终于来到了本篇的主角：Repetition &amp; Definition Levels，它们都出自论文 <a href="https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/36632.pdf">Dremel: Interactive Analysis of Web-Scale Datasets</a>。</p>
+<p>如前所述，列存把同一列放在一起（如前面提到的 <code>111,333</code>），仅凭值本身无法传达记录的结构。此时主要面临两个问题：</p>
+<ul>
+<li>给定压平后的值序列，我们不知道 list 的边界在哪里。例如，类型为 <code>list&lt;list&lt;int&gt;&gt;</code> 的数据压平后为 <code>[1,2,3,4]</code>，无法区分 <code>[[1],[2,3],[4]]</code> 和 <code>[[1,2],[3],[4]]</code>。</li>
+<li>给定一个缺失的值，我们不知道路径是在哪一层断掉的。例如前面的 <code>phones.number</code> 为 <code>null</code> 时，无法区分是父节点 <code>phone</code> 为 <code>null</code>，还是子节点 <code>number</code> 为 <code>null</code>。</li>
+</ul>
+<p>Repetition Levels（重复级别，以下简称 RL）和 Definition Levels（定义级别，以下简称 DL）就是为了解决这两个问题。RL 和 DL 都是“每个叶子位置一对编号”，不是每行一对。沿一条嵌套路径，每个 optional 字段是一个“可能中断点”；list 层可能为空算一个，可能为 null 再算一个。一对 <code>(RL, DL)</code> 说明这个位置属于哪一行、哪一层 list，以及路径定义到了哪一层。</p>
+<p>Definition Level 回答“定义到了哪一层”：在路径上那些可能缺失的位置（<code>optional</code> 字段、可能为空的 list）中，有多少个是实际定义了的。Parquet 直接把这个计数当作 DL；Lance 反过来，用 <code>0</code> 表示全部定义。</p>
+<ul>
+<li>路径全部定义：有实际值；</li>
+<li>某一层为 null 或为空：没有实际值，DL 指出断在哪一层。</li>
+</ul>
+<p>Repetition Level 回答“从哪里开始新的 list”：这个位置和上一个位置共享到哪一层重复结构。Parquet 用“重复发生在第几层”来编号，<code>0</code> 表示新的一行；Lance 反过来，<code>0</code> 表示继续最内层。</p>
+<ul>
+<li>继续当前最内层 list：Lance 记为 <code>0</code>；</li>
+<li>从最内层往外第 k 层开始新 list（<code>0 &lt; k &lt; max_rep</code>）：Lance 记为 <code>k</code>；</li>
+<li>开始新的最外层记录（<code>k = max_rep</code>）：Lance 记为 <code>max_rep</code>。</li>
+</ul>
+<table>
+  <thead>
+      <tr>
+          <th></th>
+          <th>Lance 0</th>
+          <th>Lance max</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>DL</td>
+          <td>路径全定义</td>
+          <td>最外层就没定义</td>
+      </tr>
+      <tr>
+          <td>RL</td>
+          <td>继续最内层 list</td>
+          <td>开始新的最外层记录</td>
+      </tr>
+  </tbody>
+</table>
+<p><code>max_def</code> 是定义点的总数，<code>max_rep</code> 是 list 层的总数。两种编号的完整对照放在文末；为了推导方便，下一节先用“定义深度”（Parquet 方向）描述，再换算成 Lance 的 DL。</p>
+<h3 class="heading" id="definition-levels-取代-validity-数组">
+  Definition Levels 取代 Validity 数组
+  <a class="anchor" href="#definition-levels-%e5%8f%96%e4%bb%a3-validity-%e6%95%b0%e7%bb%84">#</a>
+</h3>
+<p>下面看 DL 为什么能从 Arrow 的多层 validity 压缩出来。<code>phones.number</code> 的路径是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">User
+</span></span><span class="line"><span class="cl">└── phones：repeated
+</span></span><span class="line"><span class="cl">    └── number：optional
+</span></span></code></pre></div><p><code>max_rep</code>（<code>max_repetition_level</code>）和 <code>max_def</code>（<code>max_definition_level</code>）都由 schema 决定：</p>
+<ul>
+<li><code>max_rep</code> 是 List 的层数，本例只有 <code>phones</code> 一层，所以 <code>max_rep = 1</code>；</li>
+<li><code>max_def</code> 是这条路径上“可能中断的定义点”总数。<code>phones</code> 是 repeated，可能为空，贡献 1；<code>number</code> 是 optional，可能为 null，贡献 1；<code>User</code> 不可空、<code>id</code> 不在路径上，都不计，所以 <code>max_def = 2</code>。</li>
+</ul>
+<p>这里要注意，一个 list 层不一定只贡献 1：如果它同时允许为 null 和为空，要贡献 2。本例的 <code>phones</code> 是 proto3 <code>repeated</code>，只能为空、不能为 null，所以只贡献 1；如果列表本身也允许为 null，<code>max_def</code> 会变成 3。</p>
+<p>Lance 在编码时会把 schema 拆成一串 <code>RepDefLayer</code>，再按每层的语义累加出这两个上限：<code>REPDEF_NULLABLE_ITEM</code>、<code>REPDEF_EMPTYABLE_LIST</code>、<code>REPDEF_NULLABLE_LIST</code> 各贡献 1 个定义级别，<code>REPDEF_NULL_AND_EMPTY_LIST</code> 贡献 2 个。</p>
+<p>这里有两层影响“值是否存在”：</p>
+<ol>
+<li>是否存在 Phone 元素；</li>
+<li>Phone 存在时，number 是否设置。</li>
+</ol>
+<p>我们还要注意到，多层 <code>Validity</code> 结构是可以进行压缩的。可以先用两个 bit 表示这条路径：</p>
+<ul>
+<li>P：Phone 这一层是否定义；</li>
+<li>N：number 是否有效。</li>
+</ul>
+<p>那么本例中的四种数据状态是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">111：P=1，N=1
+</span></span><span class="line"><span class="cl">{} ：P=1，N=0
+</span></span><span class="line"><span class="cl">333：P=1，N=1
+</span></span><span class="line"><span class="cl">[] ：P=0，N=?
+</span></span></code></pre></div><p>简单拼起来：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">11, 10, 11, 0?
+</span></span></code></pre></div><p>关键冗余出现在最后一项：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">P=0，N=0 → 没有 Phone
+</span></span><span class="line"><span class="cl">P=0，N=1 → 仍然没有 Phone
+</span></span></code></pre></div><p>因为<strong>Phone 都不存在，number 的 validity 是 0 还是 1 已经没有意义</strong>。
+所以，两个 bit 的四种组合：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">00、01、10、11
+</span></span></code></pre></div><p>合并后，实际只需要记录“路径定义到了哪一层”，也就是<strong>定义深度</strong> D：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">11, 10, 11, 0?
+</span></span><span class="line"><span class="cl"> ↓   ↓   ↓   ↓
+</span></span><span class="line"><span class="cl"> 2,  1,  2, 0
+</span></span></code></pre></div><blockquote>
+<p>把无意义的子级状态折叠掉，只保留路径已经定义到了哪一层。</p></blockquote>
+<p>也就是说，最大定义深度为 N 时，DL 有 <code>0..N</code> 共 N+1 种取值，理论上需要 $\lceil \log_2(N + 1) \rceil$ 位。Lance 里对应的就是 <code>log_2_ceil(max_def)</code>；实际写盘时会把 rep 和 def 的位宽相加，再按 8/16/32 位对齐成一个控制字。RL 同理，把 N 换成 <code>max_rep</code> 即可。</p>
+<p>Parquet 直接把这个 D 当作 Definition Level，所以 Parquet 的 DL 是 <code>[2, 1, 2, 0]</code>。</p>
+<p>Lance 的编号方向相反：<strong>用 0 表示整条路径完全定义，值越大表示 null 出现得越靠外层</strong>。换算关系是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance_DL = max_def - D
+</span></span></code></pre></div><p>所以本例中 Lance 的 DL 是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">DL     = [0, 1, 0, 2]
+</span></span><span class="line"><span class="cl">values = [&#34;111&#34;, &#34;333&#34;]
+</span></span></code></pre></div><p>它能够表示以下三种状态：</p>
+<table>
+  <thead>
+      <tr>
+          <th>原始状态</th>
+          <th style="text-align: right">定义深度 D</th>
+          <th style="text-align: right">Lance DL</th>
+          <th>含义</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>11</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+          <td>Phone 存在，number 也已设置</td>
+      </tr>
+      <tr>
+          <td>10</td>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">1</td>
+          <td>Phone 存在，但 number 未设置</td>
+      </tr>
+      <tr>
+          <td>00、01</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">2</td>
+          <td>没有 Phone 元素，例如 <code>phones: []</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>逐项对应：</p>
+<table>
+  <thead>
+      <tr>
+          <th>数据</th>
+          <th style="text-align: right">定义深度 D</th>
+          <th style="text-align: right">Lance DL</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>User 1，第一个 Phone，number 为 111</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>User 1，第二个 Phone，number 未设置</td>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>User 1，第三个 Phone，number 为 333</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>User 2，phones 为空</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right"><code>max_def</code> = 2</td>
+      </tr>
+  </tbody>
+</table>
+<p>这正对应前面说的“每个叶子位置一对编号，不是每行一对”：<strong>空 list 也会为这一行产生一个 level 条目</strong>，它的值是 <code>(rep = max_rep, def = max_def)</code>。所以“行数”和“level 条目数”不是一回事：上面的 4 个条目只对应 2 行，因为第一行有 3 个 Phone。Lance 的页格式会把 item 数和 level 条目数分开记录：页头保存 <code>num_items</code>，rep/def 的每个 chunk 头再保存该 chunk 的 <code>num_levels</code>。</p>
+<p>读取的规则也很简单：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">DL = 0    → 读取一个实际 value
+</span></span><span class="line"><span class="cl">DL &gt; 0    → 当前位置没有实际 value，DL 的值越大，null 越靠外层
+</span></span></code></pre></div><h3 class="heading" id="repetition-levels-取代-offsets-数组">
+  Repetition Levels 取代 Offsets 数组
+  <a class="anchor" href="#repetition-levels-%e5%8f%96%e4%bb%a3-offsets-%e6%95%b0%e7%bb%84">#</a>
+</h3>
+<p>磁盘列存格式采用 Repetition Levels 来取代 <code>Offsets</code> 数组。我们回顾一下，Arrow 使用 offsets：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones.offsets = [0, 3, 3]
+</span></span></code></pre></div><p>表示：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">User 1：phones[0:3]
+</span></span><span class="line"><span class="cl">User 2：phones[3:3]
+</span></span></code></pre></div><p>RL 不保存每个 List 的起止位置，而是在叶子逻辑位置上记录：<strong>当前位置是否开始了新的记录或新的 List 元素</strong>。</p>
+<p>本例只有一级 repeated：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">max_rep = 1
+</span></span></code></pre></div><p>Lance 的方向同样是“0 表示最内层”：<code>RL = 0</code> 表示继续当前最内层 List，<code>RL = max_rep</code> 表示开始一条新的最外层记录。所以只需要两个 RL 值：</p>
+<table>
+  <thead>
+      <tr>
+          <th>Repetition Level</th>
+          <th>含义</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>0</td>
+          <td>仍是当前 User，继续 List，开始一个新的 Phone 元素</td>
+      </tr>
+      <tr>
+          <td><code>max_rep</code>（=1）</td>
+          <td>开始一条新的顶层 User 记录</td>
+      </tr>
+  </tbody>
+</table>
+<p>本例得到：</p>
+<table>
+  <thead>
+      <tr>
+          <th>数据</th>
+          <th>Repetition Level</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>User 1 的第一个 Phone</td>
+          <td>1，新 User</td>
+      </tr>
+      <tr>
+          <td>User 1 的第二个 Phone</td>
+          <td>0，同一 User 的新 Phone</td>
+      </tr>
+      <tr>
+          <td>User 1 的第三个 Phone</td>
+          <td>0，同一 User 的新 Phone</td>
+      </tr>
+      <tr>
+          <td>User 2 的空 phones</td>
+          <td>1，新 User</td>
+      </tr>
+  </tbody>
+</table>
+<p>所以本例中：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL = [1, 0, 0, 1]
+</span></span></code></pre></div><p>（Parquet 正好相反：<code>0</code> 表示新的一行，<code>max_rep</code> 表示继续最内层。后文会说明两套编号的对照。）</p>
+<p>我们来总结一下与 Arrow offsets 的区别：</p>
+<ul>
+<li>Arrow 直接保存位置，例如：User 1 从 0 开始，到 3 结束</li>
+<li>RL 则是保存<strong>边界事件</strong>，本例中：</li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=1：开始 User 1
+</span></span><span class="line"><span class="cl">RL=0：User 1 的下一个 Phone
+</span></span><span class="line"><span class="cl">RL=0：User 1 的下一个 Phone
+</span></span><span class="line"><span class="cl">RL=1：开始 User 2（空 phones）
+</span></span></code></pre></div><p>因此，只靠 RL 可以顺序重建 List，但不能像 offsets 那样直接跳到第 N 个 List。为了支持随机访问，Lance 在页内额外保存了一份 repetition index：MiniBlock 布局里每个 mini-block 记录行数和残项数，FullZip 布局里则是每行一个起始偏移。读取时先用行号查一次表，得到该行在 items 中的起点，不需要从头扫描 RL。</p>
+<h3 class="heading" id="完整的读取例子">
+  完整的读取例子
+  <a class="anchor" href="#%e5%ae%8c%e6%95%b4%e7%9a%84%e8%af%bb%e5%8f%96%e4%be%8b%e5%ad%90">#</a>
+</h3>
+<p>下面用完整流程说明根据 RL 和 DL 读取数据的规则。<strong>Repetition Level（RL）负责重建 User 和 Phone 的结构，DL 负责判断 Phone、number 是否存在，以及是否消费一个实际 value。</strong></p>
+<p>已有数据如下：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">max_def = 2
+</span></span><span class="line"><span class="cl">max_rep = 1
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">RL     = [1, 0, 0, 1]
+</span></span><span class="line"><span class="cl">DL     = [0, 1, 0, 2]
+</span></span><span class="line"><span class="cl">values = [&#34;111&#34;, &#34;333&#34;]
+</span></span></code></pre></div><p>为了突出 <code>phones.number</code>，这里暂不读取 <code>id</code> 列。</p>
+<h4 class="heading" id="1-重建代码">
+  1. 重建代码
+  <a class="anchor" href="#1-%e9%87%8d%e5%bb%ba%e4%bb%a3%e7%a0%81">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">MAX_DEF</span> <span class="o">=</span> <span class="mi">2</span>
+</span></span><span class="line"><span class="cl"><span class="n">MAX_REP</span> <span class="o">=</span> <span class="mi">1</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">rep_levels</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="n">def_levels</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">values</span> <span class="o">=</span> <span class="nb">iter</span><span class="p">([</span><span class="s2">&#34;111&#34;</span><span class="p">,</span> <span class="s2">&#34;333&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">users</span> <span class="o">=</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">for</span> <span class="n">rl</span><span class="p">,</span> <span class="n">dl</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">rep_levels</span><span class="p">,</span> <span class="n">def_levels</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># RL = max_rep：开始一条新的 User 记录</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">rl</span> <span class="o">==</span> <span class="n">MAX_REP</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="n">users</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]})</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="n">current_user</span> <span class="o">=</span> <span class="n">users</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># DL = max_def：最外层的 phones 没有定义</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># 对应空 phones，不创建 Phone，也不读取 value</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">dl</span> <span class="o">==</span> <span class="n">MAX_DEF</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="k">continue</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># DL &lt; max_def：Phone 这一层存在，先创建一个 Phone</span>
+</span></span><span class="line"><span class="cl">    <span class="n">phone</span> <span class="o">=</span> <span class="p">{}</span>
+</span></span><span class="line"><span class="cl">    <span class="n">current_user</span><span class="p">[</span><span class="s2">&#34;phones&#34;</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">phone</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># DL = 0：整条路径都已定义，number 已设置，消费一个实际 value</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">dl</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="n">phone</span><span class="p">[</span><span class="s2">&#34;number&#34;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">else</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="c1"># 0 &lt; DL &lt; max_def：number 这一层未定义</span>
+</span></span><span class="line"><span class="cl">        <span class="c1"># 保留 phone={}，不读取 value</span>
+</span></span><span class="line"><span class="cl">        <span class="k">pass</span>
+</span></span></code></pre></div><p>输出：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="s2">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{</span><span class="s2">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{},</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{</span><span class="s2">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;333&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">        <span class="p">]</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="s2">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">]</span>
+</span></span></code></pre></div><h4 class="heading" id="2-逐步执行过程">
+  2. 逐步执行过程
+  <a class="anchor" href="#2-%e9%80%90%e6%ad%a5%e6%89%a7%e8%a1%8c%e8%bf%87%e7%a8%8b">#</a>
+</h4>
+<h5 class="heading" id="第一步rl1dl0">
+  第一步：RL=1，DL=0
+  <a class="anchor" href="#%e7%ac%ac%e4%b8%80%e6%ad%a5rl1dl0">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=1（max_rep）→ 创建 User 1
+</span></span><span class="line"><span class="cl">DL=0 → Phone 存在，number 也存在
+</span></span></code></pre></div><p>因为：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">dl</span> <span class="o">==</span> <span class="mi">0</span>
+</span></span></code></pre></div><p>所以从 values 中消费：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">&#34;111&#34;
+</span></span></code></pre></div><p>得到：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><p>剩余 values：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[&#34;333&#34;]
+</span></span></code></pre></div><h5 class="heading" id="第二步rl0dl1">
+  第二步：RL=0，DL=1
+  <a class="anchor" href="#%e7%ac%ac%e4%ba%8c%e6%ad%a5rl0dl1">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=0 → 不创建新 User，继续当前 List 新增一个 Phone
+</span></span><span class="line"><span class="cl">DL=1 → Phone 存在，但 number 未定义
+</span></span></code></pre></div><p>因为：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="mi">0</span> <span class="o">&lt;</span> <span class="n">dl</span> <span class="o">&lt;</span> <span class="n">MAX_DEF</span>
+</span></span></code></pre></div><p>所以创建 Phone，但不读取 value：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><p>剩余 values 仍然是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[&#34;333&#34;]
+</span></span></code></pre></div><h5 class="heading" id="第三步rl0dl0">
+  第三步：RL=0，DL=0
+  <a class="anchor" href="#%e7%ac%ac%e4%b8%89%e6%ad%a5rl0dl0">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=0 → 继续当前 User，再新增一个 Phone
+</span></span><span class="line"><span class="cl">DL=0 → 整条路径都已定义
+</span></span></code></pre></div><p>消费下一个 value：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">&#34;333&#34;
+</span></span></code></pre></div><p>得到：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;333&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><p>values 已消费完。</p>
+<h5 class="heading" id="第四步rl1dl2">
+  第四步：RL=1，DL=2
+  <a class="anchor" href="#%e7%ac%ac%e5%9b%9b%e6%ad%a5rl1dl2">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=1（max_rep）→ 创建 User 2
+</span></span><span class="line"><span class="cl">DL=2（max_def）→ 最外层没有定义，没有 Phone 元素
+</span></span></code></pre></div><p>因此直接执行：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="k">continue</span>
+</span></span></code></pre></div><p>不创建 Phone，也不读取 value，得到：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><h4 class="heading" id="3-核心读取规则">
+  3. 核心读取规则
+  <a class="anchor" href="#3-%e6%a0%b8%e5%bf%83%e8%af%bb%e5%8f%96%e8%a7%84%e5%88%99">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="k">if</span> <span class="n">dl</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># 整条路径都已定义，values 中一定有一个对应值</span>
+</span></span><span class="line"><span class="cl">    <span class="n">value</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">else</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># 当前位置没有实际值，不能消费 values</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># DL 的具体数值说明从叶子向外第几层停止定义</span>
+</span></span><span class="line"><span class="cl">    <span class="n">value</span> <span class="o">=</span> <span class="kc">None</span>
+</span></span></code></pre></div><p>这里最容易出错的是：**遇到 <code>DL &gt; 0</code> 时不能从 values 里取值。**否则第二步的 null 会错误地消费 <code>&quot;333&quot;</code>，导致后续所有值错位。</p>
+<h2 class="heading" id="与-parquet-的编号差异">
+  与 Parquet 的编号差异
+  <a class="anchor" href="#%e4%b8%8e-parquet-%e7%9a%84%e7%bc%96%e5%8f%b7%e5%b7%ae%e5%bc%82">#</a>
+</h2>
+<p>前文的推导先用“定义深度” <code>D</code> 描述路径，再换算成 Lance 的编号。这里把 Lance 和 Parquet 两套编号并排放置，方便对照 Parquet 的资料。</p>
+<p>在文章<a href="https://www.lancedb.com/blog/columnar-file-readers-in-depth-repetition-definition-levels">Columnar File Readers in Depth: Repetition &amp; Definition Levels</a>中，作者提到了 Lance 的编号选择：</p>
+<blockquote>
+<p>In classic fashion, I picked the exact opposite scheme that Parquet picked 🤷 when I wrote this in Lance (I didn’t read those repetition and definition tutorials in enough detail).（果不其然，我在实现 Lance 时，选了一套和 Parquet 完全相反的编号方案 🤷（当时我没有足够仔细地阅读那些关于 Repetition Levels 和 Definition Levels 的教程）。）</p></blockquote>
+<p>两套编号表达的信息完全相同，只是方向相反。</p>
+<h3 class="heading" id="definition-level-的对比">
+  Definition Level 的对比
+  <a class="anchor" href="#definition-level-%e7%9a%84%e5%af%b9%e6%af%94">#</a>
+</h3>
+<table>
+  <thead>
+      <tr>
+          <th>逻辑含义</th>
+          <th style="text-align: right">Parquet</th>
+          <th style="text-align: right">Lance</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>叶子值完全有效</td>
+          <td style="text-align: right"><code>max_def</code></td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>叶子字段为 null</td>
+          <td style="text-align: right"><code>max_def - 1</code></td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>更上一级为 null</td>
+          <td style="text-align: right">继续递减</td>
+          <td style="text-align: right">继续递增</td>
+      </tr>
+      <tr>
+          <td>根节点为 null</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right"><code>max_def</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>因此，二者的换算关系是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance_DL = max_def - Parquet_DL
+</span></span></code></pre></div><p>使用之前的 <code>phones.number</code> 例子：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-protobuf" data-lang="protobuf"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">User</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">int32</span> <span class="n">id</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="n">Phone</span> <span class="n">phones</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="kd">message</span> <span class="nc">Phone</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">optional</span> <span class="kt">string</span> <span class="n">number</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>其中：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">max_def = 2
+</span></span></code></pre></div><p>对应关系为：</p>
+<table>
+  <thead>
+      <tr>
+          <th>含义</th>
+          <th style="text-align: right">Parquet DL</th>
+          <th style="text-align: right">Lance DL</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Phone 存在，number 已设置</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>Phone 存在，number 未设置</td>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>没有 Phone 元素</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">2</td>
+      </tr>
+  </tbody>
+</table>
+<p>Parquet 的 DL 表示“已经定义了多少层”，所以值越大，路径越完整；Lance 则反过来，用 0 表示完全有效，值越大，null 出现得越靠外层。</p>
+<h3 class="heading" id="repetition-level-的对比">
+  Repetition Level 的对比
+  <a class="anchor" href="#repetition-level-%e7%9a%84%e5%af%b9%e6%af%94">#</a>
+</h3>
+<table>
+  <thead>
+      <tr>
+          <th>逻辑含义</th>
+          <th style="text-align: right">Parquet</th>
+          <th style="text-align: right">Lance</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>继续当前最内层 List（不新建 List）</td>
+          <td style="text-align: right"><code>max_rep</code></td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>开始新的最内层 List</td>
+          <td style="text-align: right"><code>max_rep - 1</code></td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>开始新的最外层 List（新的一行）</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right"><code>max_rep</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>换算关系同样是：</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance_RL = max_rep - Parquet_RL
+</span></span></code></pre></div><h3 class="heading" id="结论">
+  结论
+  <a class="anchor" href="#%e7%bb%93%e8%ae%ba">#</a>
+</h3>
+<p>两种格式表达的逻辑信息相同，只是状态编号方向相反：</p>
+<ul>
+<li>Parquet 的 DL 更像“定义深度”；</li>
+<li>Lance 的 DL 更像“从叶子向外遇到了第几级 null”；</li>
+<li>RL 也采用了相反的数值方向。</li>
+</ul>
+<p>这种相反主要来自编号选择，而不是能力或性能差异。解码时只要按照各自格式规范解释即可。</p>
+<h2 class="heading" id="参考">
   参考
   <a class="anchor" href="#%e5%8f%82%e8%80%83">#</a>
 </h2>
 <ul>
-<li><a href="https://www.lancedb.com/blog/columnar-file-readers-in-depth-repetition-definition-levels">Columnar File Readers in Depth: Repetition &amp; Definition Levels</a>o</li>
+<li><a href="https://www.lancedb.com/blog/columnar-file-readers-in-depth-repetition-definition-levels">Columnar File Readers in Depth: Repetition &amp; Definition Levels</a></li>
+<li><a href="https://blog.x.com/en/engineering/dremel-made-simple-with-parquet">Dremel made simple with Parquet</a></li>
 <li><a href="https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/36632.pdf">Dremel: Interactive Analysis of Web-Scale Datasets</a></li>
 </ul>
 
@@ -339,6 +1234,11 @@
 
 <div class="text-center">
     <p class="text-sm text-tertiary-text"> @2018 codedump <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener noreferrer" target="_blank">CC BY-SA</a>Powered by<a href="https://gohugo.io/">Hugo</a>and<a href="https://github.com/tomfran/typo">typo</a>
+
+Also translated in 
+    
+     <a href="/en/post/20261212-lance-4/">English </a>
+    
 
 </div>
 

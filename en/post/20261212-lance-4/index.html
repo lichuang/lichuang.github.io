@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en"
+  dir="ltr">
+
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+
+
+
+
+
+<link rel="icon" type="image/ico" href="https://www.codedump.info//favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="https://www.codedump.info//favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="https://www.codedump.info//favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://www.codedump.info//android-chrome-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://www.codedump.info//apple-touch-icon.png">
+
+<meta name="description" content="An in-depth look at two common concepts in columnar formats: Repetition Levels and Definition Levels."/>
+
+
+
+<title>
+    
+    Understanding Lance (4): Repetition &amp; Definition Levels | codedump notes
+    
+</title>
+
+<link rel="canonical" href="https://www.codedump.info/en/post/20261212-lance-4/"/>
+
+
+
+<link rel="alternate" hreflang="zh" href="https://www.codedump.info/zh/post/20261212-lance-4/"/>
+
+<link rel="alternate" hreflang="x-default" href="https://www.codedump.info/en/post/20261212-lance-4/"/>
+
+
+<meta property="og:url" content="https://www.codedump.info/en/post/20261212-lance-4/">
+  <meta property="og:site_name" content="codedump notes">
+  <meta property="og:title" content="Understanding Lance (4): Repetition & Definition Levels">
+  <meta property="og:description" content="An in-depth look at two common concepts in columnar formats: Repetition Levels and Definition Levels.">
+  <meta property="og:locale" content="en">
+  <meta property="og:type" content="article">
+    <meta property="article:section" content="post">
+    <meta property="article:published_time" content="2026-12-12T16:08:56+08:00">
+    <meta property="article:modified_time" content="2026-12-12T16:08:56+08:00">
+    <meta property="article:tag" content="Storage">
+    <meta property="article:tag" content="Storage Engine">
+    <meta property="article:tag" content="Lance">
+    <meta property="article:tag" content="Columnar Storage">
+    <meta property="article:tag" content="Object Storage">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<link rel="stylesheet" href="/assets/combined.min.6298134443b4eef0f9dc5ff1797872808727a796f0ebaf678d63e457db742330.css" media="all">
+
+
+
+
+
+
+
+
+
+</head>
+
+
+
+
+
+
+
+<body class="typo">
+
+  <div class="content">
+    <header>
+      
+
+<div class="header">
+
+    
+
+    <h1 class="header-title">
+        <a href="https://www.codedump.info/">codedump notes</a>
+    </h1>
+
+    <div class="flex">
+        
+
+        
+        
+      
+        <p class="small ">
+            <a href="/" >
+                Home
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/zh" >
+                中文
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-en" >
+                Distributed-System-Illustrated
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/dist-system-cn" >
+                图解分布式系统原理
+            </a>
+        </p>
+        
+      
+        <p class="small ">
+            <a href="/en/page/about-en/" >
+                About
+            </a>
+        </p>
+        
+        
+    </div>
+
+    
+
+</div>
+
+    </header>
+
+    <main class="main">
+      
+
+
+
+
+<div class="breadcrumbs"><a href="/en/">Home</a><span class="breadcrumbs-separator">/</span><a href="/en/post/">Posts</a><span class="breadcrumbs-separator">/</span>
+        <a href="/en/post/20261212-lance-4/">Understanding Lance (4): Repetition &amp; Definition Levels</a></div>
+
+
+<div >
+
+  <div class="single-intro-container">
+
+    
+
+    <h1 class="single-title">Understanding Lance (4): Repetition &amp; Definition Levels</h1>
+    
+
+    
+
+    <p class="single-readtime">
+      
+      
+      
+      <time datetime="2026-12-12T16:08:56&#43;08:00">December 12, 2026</time>
+      
+
+      
+    </p>
+
+  </div>
+
+  
+
+  
+  
+
+  <div class="single-tags">
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/storage/">#Storage</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/storage-engine/">#Storage Engine</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/lance/">#Lance</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/columnar-storage/">#Columnar Storage</a>
+    </span>
+    
+    
+    <span>
+      <a href="https://www.codedump.info/en/tags/object-storage/">#Object Storage</a>
+    </span>
+    
+    
+  </div>
+
+  
+  
+
+  
+
+  
+  <aside class="toc">
+    <p><strong>Table of contents</strong></p>
+    <nav id="TableOfContents">
+  <ul>
+    <li><a href="#what-problem-does-this-solve">What problem does this solve?</a></li>
+    <li><a href="#how-arrow-solves-it">How Arrow solves it</a>
+      <ul>
+        <li><a href="#array-structure-in-arrow">Array structure in Arrow</a></li>
+        <li><a href="#using-offsets-for-array-boundaries">Using offsets for array boundaries</a></li>
+        <li><a href="#using-a-validity-bitmap-for-nulls">Using a validity bitmap for nulls</a></li>
+        <li><a href="#distinguishing-empty-arrays-null-arrays-and-null-elements">Distinguishing empty arrays, null arrays, and null elements</a>
+          <ul>
+            <li><a href="#empty-array">Empty array</a></li>
+            <li><a href="#null-array">Null array</a></li>
+            <li><a href="#null-array-element">Null array element</a></li>
+            <li><a href="#element-exists-but-the-field-is-null">Element exists, but the field is null</a></li>
+          </ul>
+        </li>
+        <li><a href="#representations-of-different-nested-types">Representations of different nested types</a></li>
+        <li><a href="#multi-level-list-example">Multi-level List example</a></li>
+        <li><a href="#the-cost-of-arrow">The cost of Arrow</a></li>
+      </ul>
+    </li>
+    <li><a href="#repetition--definition-levels">Repetition &amp; Definition Levels</a>
+      <ul>
+        <li><a href="#definitions">Definitions</a></li>
+        <li><a href="#definition-levels-replace-validity-arrays">Definition Levels replace Validity arrays</a></li>
+        <li><a href="#repetition-levels-replace-offsets-arrays">Repetition Levels replace Offsets arrays</a></li>
+        <li><a href="#complete-read-example">Complete read example</a>
+          <ul>
+            <li><a href="#1-reconstruction-code">1. Reconstruction code</a></li>
+            <li><a href="#2-step-by-step-execution">2. Step-by-step execution</a></li>
+            <li><a href="#3-core-read-rule">3. Core read rule</a></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><a href="#numbering-differences-from-parquet">Numbering differences from Parquet</a>
+      <ul>
+        <li><a href="#definition-level-comparison">Definition Level comparison</a></li>
+        <li><a href="#repetition-level-comparison">Repetition Level comparison</a></li>
+        <li><a href="#conclusion">Conclusion</a></li>
+      </ul>
+    </li>
+    <li><a href="#references">References</a></li>
+  </ul>
+</nav>
+  </aside>
+  
+
+  
+
+  <div class="single-content">
+    <h2 class="heading" id="what-problem-does-this-solve">
+  What problem does this solve?
+  <a class="anchor" href="#what-problem-does-this-solve">#</a>
+</h2>
+<p>Lance is a columnar format. Its counterpart is the row-based format: row storage keeps all data of a row together, whereas columnar storage keeps the data of the same column together.</p>
+<p>
+
+
+
+
+
+
+
+
+
+
+
+<figure class="">
+
+    <div>
+        <img loading="lazy" decoding="async" alt="Comparison of row-based and columnar storage; blocks of the same color belong to the same column" src="/media/imgs/20261212-lance-4/row-vs-column.png" >
+    </div>
+
+    
+    <div class="caption-container">
+        <figcaption> Comparison of row-based and columnar storage; blocks of the same color belong to the same column </figcaption>
+    </div>
+    
+</figure>
+</p>
+<p>Compared with traditional row storage, columnar storage has the following advantages:</p>
+<ul>
+<li>Many queries do not read every column of a row (especially for wide tables with many columns). Row storage reads many columns irrelevant to the query, adding a lot of I/O.</li>
+<li>Storing values of the same column together means they are guaranteed to have the same type, allowing much better compression.</li>
+</ul>
+<p>However, for nested data, once it is split across multiple columns, we must solve the problem of <strong>losslessly reconstructing the original record structure</strong>.</p>
+<p>Take the following struct as an example; its protobuf definition is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-protobuf" data-lang="protobuf"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">User</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">int32</span> <span class="n">id</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="n">Phone</span> <span class="n">phones</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="kd">message</span> <span class="nc">Phone</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">optional</span> <span class="kt">string</span> <span class="n">number</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>Based on this schema, we might have the following JSON data:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">[</span>
+</span></span><span class="line"><span class="cl">  <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;id&#34;</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{},</span>
+</span></span><span class="line"><span class="cl">      <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;333&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="p">]</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;id&#34;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl">  <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">]</span>
+</span></span></code></pre></div><p>When <code>phones.number</code> is stored as a standalone column, only the non-null values remain:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">111,333
+</span></span></code></pre></div><p>From just these two values, we cannot tell:</p>
+<ul>
+<li>whether they belong to the same record or different records;</li>
+<li>whether they belong to the same array;</li>
+<li>whether there is an element with a null <code>number</code> in between;</li>
+<li>whether the second record has an empty <code>phones</code> array, or has an element whose <code>number</code> is null.</li>
+</ul>
+<h2 class="heading" id="how-arrow-solves-it">
+  How Arrow solves it
+  <a class="anchor" href="#how-arrow-solves-it">#</a>
+</h2>
+<p>Before discussing how on-disk columnar formats solve nested data, let&rsquo;s first look at how Arrow, the in-memory columnar format, handles it — and later explain why its approach is not suitable for on-disk columnar formats.</p>
+<p>In short, Arrow&rsquo;s approach is: <strong>keep the full nested array structure, using offsets, validity bitmaps, and child arrays to express the hierarchy</strong>.</p>
+<h3 class="heading" id="array-structure-in-arrow">
+  Array structure in Arrow
+  <a class="anchor" href="#array-structure-in-arrow">#</a>
+</h3>
+<p>Arrow roughly stores <code>phones</code> as the following structure:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones: ListArray, length 2
+</span></span><span class="line"><span class="cl">├── validity: [1, 1]
+</span></span><span class="line"><span class="cl">├── offsets:  [0, 3, 3]
+</span></span><span class="line"><span class="cl">└── values: StructArray, length 3
+</span></span><span class="line"><span class="cl">    ├── validity: [1, 1, 1]
+</span></span><span class="line"><span class="cl">    └── number: StringArray, length 3
+</span></span><span class="line"><span class="cl">        ├── validity: [1, 0, 1]
+</span></span><span class="line"><span class="cl">        └── values:   [&#34;111&#34;, invalid, &#34;333&#34;]
+</span></span></code></pre></div><p>Here each level of array has its own length, type, and buffers:</p>
+<ul>
+<li>the outer <code>ListArray</code> corresponds to the two top-level records;</li>
+<li>the middle <code>StructArray</code> corresponds to the three <code>phones</code> elements;</li>
+<li>the inner <code>StringArray</code> corresponds to the three <code>number</code> field positions.</li>
+</ul>
+<p>Among them, the second <code>number</code> is null. The actual data buffer at a null position can contain anything and must not be read; the validity bitmap is authoritative.</p>
+<h3 class="heading" id="using-offsets-for-array-boundaries">
+  Using offsets for array boundaries
+  <a class="anchor" href="#using-offsets-for-array-boundaries">#</a>
+</h3>
+<p>The most important structural information of a <code>ListArray</code> is its offsets:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">offsets = [0, 3, 3]
+</span></span></code></pre></div><p>For a <code>ListArray</code> of length <code>n</code>, there are usually <code>n + 1</code> offsets. The child element range of the <code>i</code>-th array is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">values[offsets[i] : offsets[i + 1]]
+</span></span></code></pre></div><p>Therefore, in this example:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Record 1: values[0:3], containing 3 phones elements
+</span></span><span class="line"><span class="cl">Record 2: values[3:3], containing 0 phones elements
+</span></span></code></pre></div><p>From this we can directly tell:</p>
+<ul>
+<li>how many array elements each top-level record contains;</li>
+<li>the start and end positions of the array elements in the child array;</li>
+<li>where new records and new arrays begin;</li>
+<li>whether an array is empty.</li>
+</ul>
+<h3 class="heading" id="using-a-validity-bitmap-for-nulls">
+  Using a validity bitmap for nulls
+  <a class="anchor" href="#using-a-validity-bitmap-for-nulls">#</a>
+</h3>
+<p>Arrays in Arrow usually carry a validity bitmap indicating whether each logical position is valid.</p>
+<p>In this example:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">number.validity = [1, 0, 1]
+</span></span></code></pre></div><p>which means:</p>
+<table>
+  <thead>
+      <tr>
+          <th style="text-align: right">element position</th>
+          <th style="text-align: right">validity</th>
+          <th>meaning</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">1</td>
+          <td><code>number</code> is present, value <code>&quot;111&quot;</code></td>
+      </tr>
+      <tr>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">0</td>
+          <td><code>number</code> is null</td>
+      </tr>
+      <tr>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">1</td>
+          <td><code>number</code> is present, value <code>&quot;333&quot;</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>Meanwhile:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">StructArray.validity = [1, 1, 1]
+</span></span></code></pre></div><p>means all three phone objects themselves are valid. The second element is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{}</span>
+</span></span></code></pre></div><p>i.e., the object exists, but its <code>number</code> field is null — the object as a whole is not null.</p>
+<p>If the second phone element itself were null, the <strong>StructArray validity</strong> at that position should also be marked invalid.</p>
+<p>So Arrow&rsquo;s approach is:</p>
+<blockquote>
+<p><strong>Let each nested level maintain its own validity separately, combining them to form the complete path validity state.</strong></p></blockquote>
+<h3 class="heading" id="distinguishing-empty-arrays-null-arrays-and-null-elements">
+  Distinguishing empty arrays, null arrays, and null elements
+  <a class="anchor" href="#distinguishing-empty-arrays-null-arrays-and-null-elements">#</a>
+</h3>
+<p>Arrow can distinguish several cases that easily get confused once flattened.</p>
+<h4 class="heading" id="empty-array">
+  Empty array
+  <a class="anchor" href="#empty-array">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>Represented by:</p>
+<ul>
+<li>the <code>ListArray</code> is valid at the current record;</li>
+<li>the start and end offsets for the current record are equal;</li>
+<li>it contains no child elements.</li>
+</ul>
+<p>That is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">validity = 1
+</span></span><span class="line"><span class="cl">start offset = end offset
+</span></span></code></pre></div><h4 class="heading" id="null-array">
+  Null array
+  <a class="anchor" href="#null-array">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="kc">null</span> <span class="p">}</span>
+</span></span></code></pre></div><p>Represented by:</p>
+<ul>
+<li>the <code>ListArray</code> validity at the current record is 0;</li>
+<li>the corresponding offsets are usually also equal, referencing no actual child elements.</li>
+</ul>
+<p>That is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">validity = 0
+</span></span><span class="line"><span class="cl">start offset = end offset (usually)
+</span></span></code></pre></div><p>Therefore, the key difference between an empty array and a null array is the <strong>validity of the parent ListArray</strong>.</p>
+<h4 class="heading" id="null-array-element">
+  Null array element
+  <a class="anchor" href="#null-array-element">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span><span class="kc">null</span><span class="p">]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>Represented by:</p>
+<ul>
+<li>the outer <code>ListArray</code> is valid;</li>
+<li>offsets show the current array contains one element;</li>
+<li>the child <code>StructArray</code> has validity 0 at that element position.</li>
+</ul>
+<h4 class="heading" id="element-exists-but-the-field-is-null">
+  Element exists, but the field is null
+  <a class="anchor" href="#element-exists-but-the-field-is-null">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[{}]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>or:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[{</span> <span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="kc">null</span> <span class="p">}]</span> <span class="p">}</span>
+</span></span></code></pre></div><p>Represented by:</p>
+<ul>
+<li>the outer <code>ListArray</code> is valid;</li>
+<li>offsets show the current array contains one element;</li>
+<li>the child <code>StructArray</code> is valid at that position;</li>
+<li>the <code>number</code> child array has validity 0 at that position.</li>
+</ul>
+<hr>
+<h3 class="heading" id="representations-of-different-nested-types">
+  Representations of different nested types
+  <a class="anchor" href="#representations-of-different-nested-types">#</a>
+</h3>
+<p>The table below summarizes how Arrow represents different nested types:</p>
+<table>
+  <thead>
+      <tr>
+          <th>nested type</th>
+          <th>Arrow&rsquo;s main representation</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>nullable field</td>
+          <td>validity bitmap of the current Array</td>
+      </tr>
+      <tr>
+          <td>Struct</td>
+          <td>one StructArray plus multiple parallel child arrays, all sharing the same logical length</td>
+      </tr>
+      <tr>
+          <td>List</td>
+          <td>an offsets buffer plus a values child array</td>
+      </tr>
+      <tr>
+          <td>FixedSizeList</td>
+          <td>a fixed element count plus a values child array; no per-row offsets needed</td>
+      </tr>
+      <tr>
+          <td>multi-level List</td>
+          <td>each ListArray level maintains its own offsets pointing to the next child array</td>
+      </tr>
+      <tr>
+          <td>Union</td>
+          <td>type ids, and possibly offsets depending on the Union type</td>
+      </tr>
+      <tr>
+          <td>Map</td>
+          <td>usually represented as a List whose elements are Structs of key and value</td>
+      </tr>
+  </tbody>
+</table>
+<h3 class="heading" id="multi-level-list-example">
+  Multi-level List example
+  <a class="anchor" href="#multi-level-list-example">#</a>
+</h3>
+<p>For:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">List&lt;List&lt;Int64&gt;&gt;
+</span></span></code></pre></div><p>Arrow uses two levels of ListArray:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">outer ListArray
+</span></span><span class="line"><span class="cl">├── outer offsets: determine which inner arrays each record contains
+</span></span><span class="line"><span class="cl">└── inner ListArray
+</span></span><span class="line"><span class="cl">    ├── inner offsets: determine which integers each inner array contains
+</span></span><span class="line"><span class="cl">    └── Int64Array: stores the actual integer values
+</span></span></code></pre></div><p>Each level of offsets only handles the boundaries of its own level; there is no need to record a full repeated path for every integer.</p>
+<h3 class="heading" id="the-cost-of-arrow">
+  The cost of Arrow
+  <a class="anchor" href="#the-cost-of-arrow">#</a>
+</h3>
+<p>In Arrow&rsquo;s design, there is only one copy of <code>offsets</code> per <code>List</code> level, shared by all leaves. In the example above, <code>phones.offsets</code> is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[0, 3, 3]
+</span></span></code></pre></div><p>It describes the structure of the entire <code>phones</code> array uniformly, instead of repeating ownership information for every <code>number</code>.</p>
+<p>If we did not use shared parent structures and instead let each leaf value carry its full position, it might look like:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">number 0:
+</span></span><span class="line"><span class="cl">  user_index = 0
+</span></span><span class="line"><span class="cl">  phone_index = 0
+</span></span><span class="line"><span class="cl">  value = &#34;111&#34;
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">number 1:
+</span></span><span class="line"><span class="cl">  user_index = 0
+</span></span><span class="line"><span class="cl">  phone_index = 1
+</span></span><span class="line"><span class="cl">  value = null
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">number 2:
+</span></span><span class="line"><span class="cl">  user_index = 0
+</span></span><span class="line"><span class="cl">  phone_index = 2
+</span></span><span class="line"><span class="cl">  value = &#34;333&#34;
+</span></span></code></pre></div><p>Here every number repeatedly carries:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">which User it belongs to
+</span></span><span class="line"><span class="cl">which Phone it belongs to
+</span></span><span class="line"><span class="cl">whether the parent structure is valid
+</span></span></code></pre></div><p>Arrow extracts this information into the shared parent arrays:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones.offsets: uniformly describes the ownership between User and Phone
+</span></span><span class="line"><span class="cl">number.validity: only describes whether number itself is valid
+</span></span><span class="line"><span class="cl">number.offsets: only describes string boundaries
+</span></span><span class="line"><span class="cl">number.chars: only stores string contents
+</span></span></code></pre></div><p>As we can see, shared parent arrays save memory, at the cost that reading a piece of data requires visiting multiple memory regions. Take the earlier data: suppose we only read all <code>phones.number</code> of <code>User 1</code>. Although logically we read just one field, the reader must visit multiple buffers:</p>
+<ol>
+<li>Find the <code>Phone</code> range of <code>User 1</code>: read the <code>phones.offsets</code> array</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">  phones.offsets[0] = 0
+</span></span><span class="line"><span class="cl">  phones.offsets[1] = 3
+</span></span></code></pre></div><p>determining that User 1 corresponds to <code>number[0:3]</code>.</p>
+<ol start="2">
+<li>Determine which numbers are valid: read the <code>validity</code> array</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">  number.validity[0:3] = [1, 0, 1]
+</span></span></code></pre></div><p>determining that the second number is not set.</p>
+<ol start="3">
+<li>Determine string boundaries: read the <code>number.offsets</code> array:</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">  number.offsets[0:4] = [0, 3, 3, 6]
+</span></span></code></pre></div><ol start="4">
+<li>Read string contents: finally read the <code>number.chars</code> array</li>
+</ol>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">number.chars[0:3] = &#34;111&#34;
+</span></span><span class="line"><span class="cl">number.chars[3:6] = &#34;333&#34;
+</span></span></code></pre></div><p>From the flow above, this read becomes:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones.offsets
+</span></span><span class="line"><span class="cl">      ↓
+</span></span><span class="line"><span class="cl">number.validity
+</span></span><span class="line"><span class="cl">      ↓
+</span></span><span class="line"><span class="cl">number.offsets
+</span></span><span class="line"><span class="cl">      ↓
+</span></span><span class="line"><span class="cl">number.chars
+</span></span></code></pre></div><p>Thus, data sharing leads to the following results:</p>
+<ul>
+<li>more compact and memory-efficient storage</li>
+<li>more scattered data: a leaf field&rsquo;s value, null status, string boundaries, and owning User are stored in different buffers.</li>
+</ul>
+<p>Because Arrow&rsquo;s data lives in memory, this is usually not a big problem. But for an on-disk structure, scattered data means multiple I/O operations. For this reason, disk-oriented columnar formats need a different structure — which brings us to the topic of this article: Repetition &amp; Definition Levels.</p>
+<h2 class="heading" id="repetition--definition-levels">
+  Repetition &amp; Definition Levels
+  <a class="anchor" href="#repetition--definition-levels">#</a>
+</h2>
+<h3 class="heading" id="definitions">
+  Definitions
+  <a class="anchor" href="#definitions">#</a>
+</h3>
+<p>Now we finally come to the protagonists of this article: Repetition &amp; Definition Levels, both introduced in the paper <a href="https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/36632.pdf">Dremel: Interactive Analysis of Web-Scale Datasets</a>.</p>
+<p>As described earlier, columnar storage groups values of the same column together (such as <code>111,333</code> above), and the values alone cannot convey the record structure. Two main problems arise:</p>
+<ul>
+<li>Given a flattened sequence of values, we do not know where the list boundaries are. For example, <code>list&lt;list&lt;int&gt;&gt;</code> data flattened to <code>[1,2,3,4]</code> cannot distinguish <code>[[1],[2,3],[4]]</code> from <code>[[1,2],[3],[4]]</code>.</li>
+<li>Given a missing value, we do not know at which level of the path it broke. For example, when <code>phones.number</code> above is <code>null</code>, we cannot tell whether the parent <code>phone</code> is null or the child <code>number</code> is null.</li>
+</ul>
+<p>Repetition Levels (RL for short) and Definition Levels (DL for short) solve these two problems. Both RL and DL are <strong>one pair of numbers per leaf position</strong>, not one pair per row. Along a nested path, every optional field is a &ldquo;possible break point&rdquo;; a list level counts once if it can be empty, and again if it can be null. A <code>(RL, DL)</code> pair tells which row and which list level this position belongs to, and how far down the path is defined.</p>
+<p>Definition Level answers &ldquo;how far down is it defined&rdquo;: among the positions on the path that can be missing (<code>optional</code> fields, possibly empty lists), how many are actually defined. Parquet uses this count directly as DL; Lance reverses it, using <code>0</code> to mean fully defined.</p>
+<ul>
+<li>path fully defined: there is an actual value;</li>
+<li>some level is null or empty: there is no actual value, and DL indicates where it broke.</li>
+</ul>
+<p>Repetition Level answers &ldquo;where does a new list start&rdquo;: how much of the repeated structure this position shares with the previous position. Parquet numbers by &ldquo;which level the repetition happens at&rdquo;, with <code>0</code> meaning a new row; Lance reverses it, with <code>0</code> meaning continuing the innermost level.</p>
+<ul>
+<li>continuing the current innermost list: Lance records <code>0</code>;</li>
+<li>starting a new list at the k-th level outward from the innermost (<code>0 &lt; k &lt; max_rep</code>): Lance records <code>k</code>;</li>
+<li>starting a new outermost record (<code>k = max_rep</code>): Lance records <code>max_rep</code>.</li>
+</ul>
+<table>
+  <thead>
+      <tr>
+          <th></th>
+          <th>Lance 0</th>
+          <th>Lance max</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>DL</td>
+          <td>path fully defined</td>
+          <td>undefined at outermost level</td>
+      </tr>
+      <tr>
+          <td>RL</td>
+          <td>continue innermost list</td>
+          <td>start a new outermost record</td>
+      </tr>
+  </tbody>
+</table>
+<p><code>max_def</code> is the total number of definition points, and <code>max_rep</code> is the total number of list levels. A full comparison of the two numbering schemes is at the end of the article; to make the derivation easier, the next section first uses &ldquo;definition depth&rdquo; (Parquet&rsquo;s direction) and then converts it to Lance&rsquo;s DL.</p>
+<h3 class="heading" id="definition-levels-replace-validity-arrays">
+  Definition Levels replace Validity arrays
+  <a class="anchor" href="#definition-levels-replace-validity-arrays">#</a>
+</h3>
+<p>Let&rsquo;s see why DL can be compressed out of Arrow&rsquo;s multi-level validity. The path of <code>phones.number</code> is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">User
+</span></span><span class="line"><span class="cl">└── phones: repeated
+</span></span><span class="line"><span class="cl">    └── number: optional
+</span></span></code></pre></div><p>Both <code>max_rep</code> (<code>max_repetition_level</code>) and <code>max_def</code> (<code>max_definition_level</code>) are determined by the schema:</p>
+<ul>
+<li><code>max_rep</code> is the number of List levels; here there is only one <code>phones</code> level, so <code>max_rep = 1</code>;</li>
+<li><code>max_def</code> is the total number of &ldquo;possible break points&rdquo; on this path. <code>phones</code> is repeated and can be empty, contributing 1; <code>number</code> is optional and can be null, contributing 1; <code>User</code> is non-nullable and <code>id</code> is not on the path, so neither counts — hence <code>max_def = 2</code>.</li>
+</ul>
+<p>Note that a list level does not always contribute just 1: if it can be both null and empty, it contributes 2. Here <code>phones</code> is a proto3 <code>repeated</code> field, which can be empty but not null, so it contributes 1; if the list itself were also nullable, <code>max_def</code> would become 3.</p>
+<p>When encoding, Lance breaks the schema into a sequence of <code>RepDefLayer</code>s and accumulates these two upper bounds according to each layer&rsquo;s semantics: <code>REPDEF_NULLABLE_ITEM</code>, <code>REPDEF_EMPTYABLE_LIST</code>, and <code>REPDEF_NULLABLE_LIST</code> each contribute 1 definition level, while <code>REPDEF_NULL_AND_EMPTY_LIST</code> contributes 2.</p>
+<p>Here there are two levels affecting &ldquo;whether a value exists&rdquo;:</p>
+<ol>
+<li>whether the Phone element exists;</li>
+<li>if Phone exists, whether number is set.</li>
+</ol>
+<p>We should also note that multi-level <code>Validity</code> structures can be compressed. We can first use two bits to represent this path:</p>
+<ul>
+<li>P: whether the Phone level is defined;</li>
+<li>N: whether number is valid.</li>
+</ul>
+<p>Then the four data states in this example are:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">111: P=1, N=1
+</span></span><span class="line"><span class="cl">{} : P=1, N=0
+</span></span><span class="line"><span class="cl">333: P=1, N=1
+</span></span><span class="line"><span class="cl">[] : P=0, N=?
+</span></span></code></pre></div><p>Simply concatenated:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">11, 10, 11, 0?
+</span></span></code></pre></div><p>The key redundancy appears in the last item:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">P=0, N=0 → no Phone
+</span></span><span class="line"><span class="cl">P=0, N=1 → still no Phone
+</span></span></code></pre></div><p>Because <strong>when Phone doesn&rsquo;t exist at all, whether number&rsquo;s validity is 0 or 1 is meaningless</strong>. So of the four combinations of two bits:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">00, 01, 10, 11
+</span></span></code></pre></div><p>after merging, we only need to record &ldquo;how far down the path is defined&rdquo;, i.e. the <strong>definition depth</strong> D:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">11, 10, 11, 0?
+</span></span><span class="line"><span class="cl"> ↓   ↓   ↓   ↓
+</span></span><span class="line"><span class="cl"> 2,  1,  2, 0
+</span></span></code></pre></div><blockquote>
+<p>Collapse meaningless child states, keeping only how far down the path is defined.</p></blockquote>
+<p>In other words, when the maximum definition depth is N, DL has <code>0..N</code> — N+1 possible values, theoretically requiring $\lceil \log_2(N + 1) \rceil$ bits. In Lance this corresponds to <code>log_2_ceil(max_def)</code>; when writing to disk, the bit widths of rep and def are summed and aligned into an 8/16/32-bit control word. RL is analogous, just replace N with <code>max_rep</code>.</p>
+<p>Parquet uses this D directly as the Definition Level, so Parquet&rsquo;s DL is <code>[2, 1, 2, 0]</code>.</p>
+<p>Lance&rsquo;s numbering direction is the opposite: <strong>0 means the entire path is fully defined, and larger values mean null appears further outward</strong>. The conversion is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance_DL = max_def - D
+</span></span></code></pre></div><p>So in this example, Lance&rsquo;s DL is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">DL     = [0, 1, 0, 2]
+</span></span><span class="line"><span class="cl">values = [&#34;111&#34;, &#34;333&#34;]
+</span></span></code></pre></div><p>It can represent the following three states:</p>
+<table>
+  <thead>
+      <tr>
+          <th>original state</th>
+          <th style="text-align: right">definition depth D</th>
+          <th style="text-align: right">Lance DL</th>
+          <th>meaning</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>11</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+          <td>Phone exists, and number is also set</td>
+      </tr>
+      <tr>
+          <td>10</td>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">1</td>
+          <td>Phone exists, but number is not set</td>
+      </tr>
+      <tr>
+          <td>00, 01</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">2</td>
+          <td>no Phone element, e.g. <code>phones: []</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>Item-by-item correspondence:</p>
+<table>
+  <thead>
+      <tr>
+          <th>data</th>
+          <th style="text-align: right">definition depth D</th>
+          <th style="text-align: right">Lance DL</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>User 1, first Phone, number is 111</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>User 1, second Phone, number not set</td>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>User 1, third Phone, number is 333</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>User 2, empty phones</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right"><code>max_def</code> = 2</td>
+      </tr>
+  </tbody>
+</table>
+<p>This matches what we said earlier — &ldquo;one pair of numbers per leaf position, not per row&rdquo;: <strong>an empty list also produces one level entry for that row</strong>, with value <code>(rep = max_rep, def = max_def)</code>. So &ldquo;row count&rdquo; and &ldquo;level entry count&rdquo; are not the same thing: the 4 entries above correspond to only 2 rows, because the first row has 3 Phones. Lance&rsquo;s page format records the item count and level entry count separately: the page header stores <code>num_items</code>, and each rep/def chunk header stores that chunk&rsquo;s <code>num_levels</code>.</p>
+<p>The read rule is also simple:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">DL = 0    → read an actual value
+</span></span><span class="line"><span class="cl">DL &gt; 0    → no actual value at this position; larger DL means null is further outward
+</span></span></code></pre></div><h3 class="heading" id="repetition-levels-replace-offsets-arrays">
+  Repetition Levels replace Offsets arrays
+  <a class="anchor" href="#repetition-levels-replace-offsets-arrays">#</a>
+</h3>
+<p>On-disk columnar formats use Repetition Levels to replace <code>Offsets</code> arrays. Recall that Arrow uses offsets:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">phones.offsets = [0, 3, 3]
+</span></span></code></pre></div><p>which means:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">User 1: phones[0:3]
+</span></span><span class="line"><span class="cl">User 2: phones[3:3]
+</span></span></code></pre></div><p>Instead of storing the start and end positions of each List, RL records at each leaf logical position: <strong>whether the current position starts a new record or a new List element</strong>.</p>
+<p>In this example there is only one level of repeated:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">max_rep = 1
+</span></span></code></pre></div><p>Lance&rsquo;s direction is likewise &ldquo;0 means innermost&rdquo;: <code>RL = 0</code> means continuing the current innermost List, and <code>RL = max_rep</code> means starting a new outermost record. So only two RL values are needed:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Repetition Level</th>
+          <th>meaning</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>0</td>
+          <td>still the current User, continuing the List, starting a new Phone element</td>
+      </tr>
+      <tr>
+          <td><code>max_rep</code> (=1)</td>
+          <td>starting a new top-level User record</td>
+      </tr>
+  </tbody>
+</table>
+<p>In this example we get:</p>
+<table>
+  <thead>
+      <tr>
+          <th>data</th>
+          <th>Repetition Level</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>User 1&rsquo;s first Phone</td>
+          <td>1, new User</td>
+      </tr>
+      <tr>
+          <td>User 1&rsquo;s second Phone</td>
+          <td>0, new Phone in same User</td>
+      </tr>
+      <tr>
+          <td>User 1&rsquo;s third Phone</td>
+          <td>0, new Phone in same User</td>
+      </tr>
+      <tr>
+          <td>User 2&rsquo;s empty phones</td>
+          <td>1, new User</td>
+      </tr>
+  </tbody>
+</table>
+<p>So in this example:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL = [1, 0, 0, 1]
+</span></span></code></pre></div><p>(Parquet is the exact opposite: <code>0</code> means a new row, and <code>max_rep</code> means continuing the innermost level. We will map the two numbering schemes later.)</p>
+<p>Let&rsquo;s summarize the difference from Arrow offsets:</p>
+<ul>
+<li>Arrow stores positions directly, e.g.: User 1 starts at 0 and ends at 3</li>
+<li>RL stores <strong>boundary events</strong>, in this example:</li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=1: start User 1
+</span></span><span class="line"><span class="cl">RL=0: next Phone of User 1
+</span></span><span class="line"><span class="cl">RL=0: next Phone of User 1
+</span></span><span class="line"><span class="cl">RL=1: start User 2 (empty phones)
+</span></span></code></pre></div><p>Therefore, RL alone can rebuild Lists sequentially, but cannot jump directly to the N-th List like offsets. To support random access, Lance additionally stores a repetition index within the page: in the MiniBlock layout each mini-block records the row count and remaining item count, while in the FullZip layout there is one starting offset per row. At read time, one lookup by row number gives the starting point of that row in items, without scanning RL from the beginning.</p>
+<h3 class="heading" id="complete-read-example">
+  Complete read example
+  <a class="anchor" href="#complete-read-example">#</a>
+</h3>
+<p>Let&rsquo;s walk through the full rules for reading data from RL and DL. <strong>Repetition Level (RL) rebuilds the User and Phone structure, while DL determines whether Phone and number exist, and whether to consume an actual value.</strong></p>
+<p>Given data:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">max_def = 2
+</span></span><span class="line"><span class="cl">max_rep = 1
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">RL     = [1, 0, 0, 1]
+</span></span><span class="line"><span class="cl">DL     = [0, 1, 0, 2]
+</span></span><span class="line"><span class="cl">values = [&#34;111&#34;, &#34;333&#34;]
+</span></span></code></pre></div><p>To highlight <code>phones.number</code>, we skip reading the <code>id</code> column here.</p>
+<h4 class="heading" id="1-reconstruction-code">
+  1. Reconstruction code
+  <a class="anchor" href="#1-reconstruction-code">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">MAX_DEF</span> <span class="o">=</span> <span class="mi">2</span>
+</span></span><span class="line"><span class="cl"><span class="n">MAX_REP</span> <span class="o">=</span> <span class="mi">1</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">rep_levels</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="n">def_levels</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">values</span> <span class="o">=</span> <span class="nb">iter</span><span class="p">([</span><span class="s2">&#34;111&#34;</span><span class="p">,</span> <span class="s2">&#34;333&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">users</span> <span class="o">=</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">for</span> <span class="n">rl</span><span class="p">,</span> <span class="n">dl</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">rep_levels</span><span class="p">,</span> <span class="n">def_levels</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># RL = max_rep: start a new User record</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">rl</span> <span class="o">==</span> <span class="n">MAX_REP</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="n">users</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]})</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="n">current_user</span> <span class="o">=</span> <span class="n">users</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># DL = max_def: outermost phones is undefined</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># corresponds to empty phones; create no Phone and read no value</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">dl</span> <span class="o">==</span> <span class="n">MAX_DEF</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="k">continue</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># DL &lt; max_def: Phone level exists, create a Phone first</span>
+</span></span><span class="line"><span class="cl">    <span class="n">phone</span> <span class="o">=</span> <span class="p">{}</span>
+</span></span><span class="line"><span class="cl">    <span class="n">current_user</span><span class="p">[</span><span class="s2">&#34;phones&#34;</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">phone</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="c1"># DL = 0: entire path is defined, number is set, consume an actual value</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="n">dl</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="n">phone</span><span class="p">[</span><span class="s2">&#34;number&#34;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">else</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">        <span class="c1"># 0 &lt; DL &lt; max_def: number level is undefined</span>
+</span></span><span class="line"><span class="cl">        <span class="c1"># keep phone={}, do not read a value</span>
+</span></span><span class="line"><span class="cl">        <span class="k">pass</span>
+</span></span></code></pre></div><p>Output:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="s2">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{</span><span class="s2">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{},</span>
+</span></span><span class="line"><span class="cl">            <span class="p">{</span><span class="s2">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;333&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">        <span class="p">]</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="s2">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">]</span>
+</span></span></code></pre></div><h4 class="heading" id="2-step-by-step-execution">
+  2. Step-by-step execution
+  <a class="anchor" href="#2-step-by-step-execution">#</a>
+</h4>
+<h5 class="heading" id="step-1-rl1-dl0">
+  Step 1: RL=1, DL=0
+  <a class="anchor" href="#step-1-rl1-dl0">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=1 (max_rep) → create User 1
+</span></span><span class="line"><span class="cl">DL=0 → Phone exists, and number also exists
+</span></span></code></pre></div><p>Because:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">dl</span> <span class="o">==</span> <span class="mi">0</span>
+</span></span></code></pre></div><p>we consume from values:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">&#34;111&#34;
+</span></span></code></pre></div><p>yielding:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><p>Remaining values:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[&#34;333&#34;]
+</span></span></code></pre></div><h5 class="heading" id="step-2-rl0-dl1">
+  Step 2: RL=0, DL=1
+  <a class="anchor" href="#step-2-rl0-dl1">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=0 → do not create a new User; add a new Phone to the current List
+</span></span><span class="line"><span class="cl">DL=1 → Phone exists, but number is undefined
+</span></span></code></pre></div><p>Because:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="mi">0</span> <span class="o">&lt;</span> <span class="n">dl</span> <span class="o">&lt;</span> <span class="n">MAX_DEF</span>
+</span></span></code></pre></div><p>we create a Phone, but do not read a value:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><p>Remaining values are still:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">[&#34;333&#34;]
+</span></span></code></pre></div><h5 class="heading" id="step-3-rl0-dl0">
+  Step 3: RL=0, DL=0
+  <a class="anchor" href="#step-3-rl0-dl0">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=0 → continue current User, add another Phone
+</span></span><span class="line"><span class="cl">DL=0 → entire path is defined
+</span></span></code></pre></div><p>Consume the next value:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">&#34;333&#34;
+</span></span></code></pre></div><p>yielding:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;111&#34;</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">{</span><span class="nt">&#34;number&#34;</span><span class="p">:</span> <span class="s2">&#34;333&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">  <span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><p>values are now exhausted.</p>
+<h5 class="heading" id="step-4-rl1-dl2">
+  Step 4: RL=1, DL=2
+  <a class="anchor" href="#step-4-rl1-dl2">#</a>
+</h5>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">RL=1 (max_rep) → create User 2
+</span></span><span class="line"><span class="cl">DL=2 (max_def) → undefined at the outermost level, no Phone element
+</span></span></code></pre></div><p>So we simply execute:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="k">continue</span>
+</span></span></code></pre></div><p>creating no Phone and reading no value, yielding:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-json" data-lang="json"><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="nt">&#34;phones&#34;</span><span class="p">:</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></div><h4 class="heading" id="3-core-read-rule">
+  3. Core read rule
+  <a class="anchor" href="#3-core-read-rule">#</a>
+</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="k">if</span> <span class="n">dl</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># entire path is defined; values must have a corresponding entry</span>
+</span></span><span class="line"><span class="cl">    <span class="n">value</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">else</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># no actual value at the current position; must not consume values</span>
+</span></span><span class="line"><span class="cl">    <span class="c1"># the exact DL value tells at which level outward from the leaf definition stopped</span>
+</span></span><span class="line"><span class="cl">    <span class="n">value</span> <span class="o">=</span> <span class="kc">None</span>
+</span></span></code></pre></div><p>The easiest mistake here is: <strong>when <code>DL &gt; 0</code>, you must not take a value from values.</strong> Otherwise the null in Step 2 would wrongly consume <code>&quot;333&quot;</code>, shifting all subsequent values out of alignment.</p>
+<h2 class="heading" id="numbering-differences-from-parquet">
+  Numbering differences from Parquet
+  <a class="anchor" href="#numbering-differences-from-parquet">#</a>
+</h2>
+<p>Earlier we derived the path using &ldquo;definition depth&rdquo; <code>D</code> and then converted it to Lance&rsquo;s numbering. Here we place Lance&rsquo;s and Parquet&rsquo;s numbering side by side for easy reference when reading Parquet material.</p>
+<p>In the article <a href="https://www.lancedb.com/blog/columnar-file-readers-in-depth-repetition-definition-levels">Columnar File Readers in Depth: Repetition &amp; Definition Levels</a>, the author mentions Lance&rsquo;s numbering choice:</p>
+<blockquote>
+<p>In classic fashion, I picked the exact opposite scheme that Parquet picked 🤷 when I wrote this in Lance (I didn’t read those repetition and definition tutorials in enough detail).</p></blockquote>
+<p>Both numbering schemes express exactly the same information, just in opposite directions.</p>
+<h3 class="heading" id="definition-level-comparison">
+  Definition Level comparison
+  <a class="anchor" href="#definition-level-comparison">#</a>
+</h3>
+<table>
+  <thead>
+      <tr>
+          <th>logical meaning</th>
+          <th style="text-align: right">Parquet</th>
+          <th style="text-align: right">Lance</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>leaf value fully valid</td>
+          <td style="text-align: right"><code>max_def</code></td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>leaf field is null</td>
+          <td style="text-align: right"><code>max_def - 1</code></td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>one level up is null</td>
+          <td style="text-align: right">keeps decreasing</td>
+          <td style="text-align: right">keeps increasing</td>
+      </tr>
+      <tr>
+          <td>root node is null</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right"><code>max_def</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>Therefore, the conversion between them is:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance_DL = max_def - Parquet_DL
+</span></span></code></pre></div><p>Using the earlier <code>phones.number</code> example:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-protobuf" data-lang="protobuf"><span class="line"><span class="cl"><span class="kd">message</span> <span class="nc">User</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="kt">int32</span> <span class="n">id</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">repeated</span> <span class="n">Phone</span> <span class="n">phones</span> <span class="o">=</span> <span class="mi">2</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="kd">message</span> <span class="nc">Phone</span> <span class="p">{</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span>  <span class="k">optional</span> <span class="kt">string</span> <span class="n">number</span> <span class="o">=</span> <span class="mi">1</span><span class="p">;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="p">}</span><span class="err">
+</span></span></span></code></pre></div><p>where:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">max_def = 2
+</span></span></code></pre></div><p>the correspondence is:</p>
+<table>
+  <thead>
+      <tr>
+          <th>meaning</th>
+          <th style="text-align: right">Parquet DL</th>
+          <th style="text-align: right">Lance DL</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>Phone exists, number set</td>
+          <td style="text-align: right">2</td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>Phone exists, number not set</td>
+          <td style="text-align: right">1</td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>no Phone element</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">2</td>
+      </tr>
+  </tbody>
+</table>
+<p>Parquet&rsquo;s DL represents &ldquo;how many levels are defined&rdquo;, so larger values mean a more complete path; Lance reverses this: 0 means fully valid, and larger values mean null appears further outward.</p>
+<h3 class="heading" id="repetition-level-comparison">
+  Repetition Level comparison
+  <a class="anchor" href="#repetition-level-comparison">#</a>
+</h3>
+<table>
+  <thead>
+      <tr>
+          <th>logical meaning</th>
+          <th style="text-align: right">Parquet</th>
+          <th style="text-align: right">Lance</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>continue current innermost List (no new List)</td>
+          <td style="text-align: right"><code>max_rep</code></td>
+          <td style="text-align: right">0</td>
+      </tr>
+      <tr>
+          <td>start a new innermost List</td>
+          <td style="text-align: right"><code>max_rep - 1</code></td>
+          <td style="text-align: right">1</td>
+      </tr>
+      <tr>
+          <td>start a new outermost List (new row)</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right"><code>max_rep</code></td>
+      </tr>
+  </tbody>
+</table>
+<p>The conversion is likewise:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-text" data-lang="text"><span class="line"><span class="cl">Lance_RL = max_rep - Parquet_RL
+</span></span></code></pre></div><h3 class="heading" id="conclusion">
+  Conclusion
+  <a class="anchor" href="#conclusion">#</a>
+</h3>
+<p>Both formats express the same logical information, just with state numbers running in opposite directions:</p>
+<ul>
+<li>Parquet&rsquo;s DL is more like &ldquo;definition depth&rdquo;;</li>
+<li>Lance&rsquo;s DL is more like &ldquo;which level of null was encountered going outward from the leaf&rdquo;;</li>
+<li>RL also uses the opposite numeric direction.</li>
+</ul>
+<p>This opposition comes purely from numbering choices, not from any difference in capability or performance. When decoding, just interpret the numbers according to each format&rsquo;s specification.</p>
+<h2 class="heading" id="references">
+  References
+  <a class="anchor" href="#references">#</a>
+</h2>
+<ul>
+<li><a href="https://www.lancedb.com/blog/columnar-file-readers-in-depth-repetition-definition-levels">Columnar File Readers in Depth: Repetition &amp; Definition Levels</a></li>
+<li><a href="https://blog.x.com/en/engineering/dremel-made-simple-with-parquet">Dremel made simple with Parquet</a></li>
+<li><a href="https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/36632.pdf">Dremel: Interactive Analysis of Web-Scale Datasets</a></li>
+</ul>
+
+    
+    
+    <script src="https://giscus.app/client.js"
+        data-repo="lichuang/lichuang.github.io"
+        data-repo-id="MDEwOlJlcG9zaXRvcnkxNDk2MzEzMjU="
+        data-category=""
+        data-category-id="DIC_kwDOCOsxXc4Crotc"
+        data-mapping="pathname"
+        data-strict="0"
+        data-reactions-enabled="1"
+        data-emit-metadata="0"
+        data-input-position="top"
+        data-theme="light"
+        data-lang="en"
+        data-loading="lazy"
+        crossorigin="anonymous"
+        async>
+</script>
+
+    
+    
+  </div>
+
+  
+
+  
+
+  
+
+
+  
+
+  
+
+  
+
+</div>
+
+
+    </main>
+  </div>
+
+  <aside class="book-promo" aria-label="Book promotion">
+  
+  <h2>My book</h2>
+  <a href="https://leanpub.com/distributed-system-illustrated" target="_blank" rel="noopener noreferrer">
+    <img src="/media/dist-system-en/book-cover.png"
+         srcset="/media/dist-system-en/book-cover.png 1x, /media/dist-system-en/book-cover-2x.png 2x"
+         alt="Book cover of Distributed System Illustrated: A Visual Guide for Engineers by Lichuang"
+         width="320"
+         height="414"
+         loading="lazy"
+         decoding="async">
+  </a>
+  <p>My book,
+    <a href="https://leanpub.com/distributed-system-illustrated" target="_blank" rel="noopener noreferrer">
+      <em>Distributed System Illustrated</em>
+    </a>,
+    explains distributed systems through clear diagrams — from clocks and CAP to Paxos, Raft, and distributed transactions.
+  </p>
+  <p>Read the <a href="https://www.codedump.info/dist-system-en">online edition</a> for free.</p>
+  
+</aside>
+
+
+  <footer>
+    <div class="footer-social-icons">
+
+    <a href="https://github.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Github">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>GitHub</title><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+    </a>
+    <a href="https://x.com/lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Twitter">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Twitter</title><path d="m 20.808145,8.2320672 c 0.0097,0.2043875 0.0097,0.418508 0.0097,0.632628 0,6.2873468 -4.788505,13.5285018 -13.5285014,13.5285018 v 0 c -2.5791818,0 -5.1096931,-0.759154 -7.28982572375,-2.141201 0.37957667375,0.04867 0.75915336375,0.06813 1.12899732375,0.06813 2.1412017,0 4.224007,-0.720223 5.9077703,-2.043875 -2.0341418,0 -3.8152323,-1.362583 -4.4381274,-3.30913 0.7104897,0.136259 1.4501775,0.10706 2.1412018,-0.08759 -2.209331,-0.447712 -3.80549947,-2.384527 -3.80549947,-4.632788 v -0.0584 C 1.5957264,10.558191 2.3354143,10.782044 3.0945676,10.811242 1.206417,8.1542054 0.63218569,4.971601 2.4035435,2.4800207 c 2.4039856,2.9684842 5.9661667,4.7787731 9.7911305,4.9734277 -0.379576,-1.654565 0.136259,-3.3869919 1.372317,-4.5451873 1.927081,-1.8102888 4.953962,-1.7226943 6.754518,0.2043873 1.0706,-0.2141202 2.092538,-0.6131622 3.036613,-1.1581954 -0.360111,1.1095318 -1.109532,2.0536071 -2.102271,2.6570367 0.953808,-0.1167928 1.868685,-0.369844 2.744631,-0.7786188 -0.64236,0.9635408 -1.450177,1.8005561 -2.38452,2.4818475 z"/></svg>
+    </a>
+    <a href="https://www.douban.com/people/Lichuang" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Douban">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Douban</title><path d="M.51 3.06h22.98V.755H.51V3.06Zm20.976 2.537v9.608h-2.137l-1.669 5.76H24v2.28H0v-2.28h6.32l-1.67-5.76H2.515V5.597h18.972Zm-5.066 9.608H7.58l1.67 5.76h5.501l1.67-5.76ZM18.367 7.9H5.634v5.025h12.733V7.9Z"/></svg>
+    </a>
+    <a href="https://t.me/codedump_notes" target="_blank"
+        rel="noopener noreferrer me"
+        class="me-2"
+        title="Telegram">
+        <svg role="img" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Telegram</title><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+    </a>
+
+
+
+
+
+
+
+<div class="text-center">
+    <p class="text-sm text-tertiary-text"> @2018 codedump <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener noreferrer" target="_blank">CC BY-SA</a>Powered by<a href="https://gohugo.io/">Hugo</a>and<a href="https://github.com/tomfran/typo">typo</a>
+
+Also translated in 
+    
+     <a href="/zh/post/20261212-lance-4/">中文 </a>
+    
+
+</div>
+
+</div>
+
+  </footer>
+
+  
+  <link rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.css">
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js"></script>
+
+<script defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body);"></script>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false }
+      ]
+    });
+  });
+</script>
+  
+
+</body>
+
+<script src="/js/theme-switch.js"></script>
+<script defer src="/js/copy-code.js"></script>
+</html>

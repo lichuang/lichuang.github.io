@@ -299,6 +299,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Client 1&rsquo;s write request is first sent to primary node A, and then synchronized by the primary node to other backup nodes. If another client 2 reads data from a backup node at this time, it may read stale or expired data. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <h3 class="heading" id="data-replication-modes">
@@ -331,6 +335,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> In synchronous replication, the primary node only responds to the client&rsquo;s write success after receiving replication success acknowledgments from all backup nodes. In this mode, the system&rsquo;s response time is determined by the slowest backup node. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p><strong>Asynchronous Replication</strong></p>
@@ -358,6 +366,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> In asynchronous replication, the primary node responds to the client with a write success after saving the data locally, and only then starts replicating data to the backup nodes. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p><strong>Semi-synchronous Replication</strong></p>
@@ -382,6 +394,10 @@
         <img loading="lazy" decoding="async" alt="In semi-synchronous replication, the primary node only needs to wait for some backup nodes to acknowledge replication success before responding to the client with a write success." src="/media/dist-system-en/replication/rep-primary-semi-async.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> In semi-synchronous replication, the primary node only needs to wait for some backup nodes to acknowledge replication success before responding to the client with a write success. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -466,6 +482,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> The client&rsquo;s write request is first sent to node A. Since node A is not the current primary node, it needs to forward the request to primary node B. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>Another method is similar to the previous one. In this method, after receiving the client&rsquo;s write request, the backup node does not forward the request to the primary node. Instead, it returns the current primary node&rsquo;s address to the client, and the client retries sending the request using the returned address:</p>
@@ -495,6 +515,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> The client&rsquo;s write request is first sent to node A. Since node A is not the current primary node, node A returns the address of the current primary node (node B) to the client. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>Alternatively, clients can periodically pull or subscribe to cluster metadata, allowing them to route write requests directly to the appropriate node.</p>
@@ -519,6 +543,10 @@
         <img loading="lazy" decoding="async" alt="If according to the quorum mechanism, data only needs to be written to 2 out of 3 nodes to be considered a successful write, but the client reading the data reads stale data." src="/media/dist-system-en/replication/rep-primary-3.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> If according to the quorum mechanism, data only needs to be written to 2 out of 3 nodes to be considered a successful write, but the client reading the data reads stale data. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -561,6 +589,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> The process of synchronizing replica data. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>This explains the criteria for choosing between snapshots and event logs during data replication. When replicating event data, because event data is data that <em>dynamically</em> changes the system&rsquo;s state, another factor needs to be considered: <em>determinism</em>. In distributed systems, maintaining the same execution order of events across different replicas is crucial. The same event execution order ensures the system&rsquo;s determinism. However, the system&rsquo;s determinism requirements go beyond just the event execution order. Strictly speaking, a system&rsquo;s determinism requires that its processing of events <em>isn&rsquo;t timing dependent</em> [4]. In other words: the same event must produce the same result no matter when it is executed.</p>
@@ -583,6 +615,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Two conditions that distributed system determinism must satisfy: event sequences across different replicas must be arranged in the same order; the execution result of each event must not depend on time. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>As shown in the figure below, although the same sequence of events is executed in the same order, due to the $z=\text{random()}$ operation within it, different results will be obtained when executed at different times, leading to system non-determinism.</p>
@@ -604,6 +640,10 @@
         <img loading="lazy" decoding="async" alt="In a sequence of events executed in the same order, because one of the events involves random number calculation, different results will be obtained each time it is executed." src="/media/dist-system-en/replication/rep-primary-4.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> In a sequence of events executed in the same order, because one of the events involves random number calculation, different results will be obtained each time it is executed. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -645,6 +685,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> The split-brain problem in distributed systems. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>Distributed systems adopt the <em>lease</em> mechanism to solve this type of problem. A &ldquo;lease&rdquo; is a time-limited permit issued by the detecting node to the detected node. The detected node must promise to send a message to the detecting node to renew the lease before it expires. Otherwise, after the lease expires, the detecting node will consider the detected node to be offline. Unlike the heartbeat mechanism, which requires both nodes to send messages to each other, the lease mechanism only requires the detected node to actively renew the lease. This avoids the split-brain problem caused by the detector&rsquo;s messages failing to reach the detected node due to network issues.</p>
@@ -679,6 +723,10 @@
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Primary node 1&rsquo;s lease expires due to GC. At this point, the new primary node becomes node 3, which successfully writes the data $x=3$. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>To solve this problem, the system needs a mechanism to determine which node is the current primary node. An intuitive idea is to introduce monotonically increasing version numbers as markers for each primary node. This can distinguish which is the current updated primary node. This method is called <em>fencing token</em>. Every time a new primary node is successfully elected, it receives a monotonically increasing token.</p>
@@ -701,6 +749,10 @@
         <img loading="lazy" decoding="async" alt="When node 2 receives the data $x=2$ with token=1, because the data $x=3$ with token=2 has already been written previously, the current new primary node&rsquo;s token is 2." src="/media/dist-system-en/replication/rep-fence-1.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> When node 2 receives the data $x=2$ with token=1, because the data $x=3$ with token=2 has already been written previously, the current new primary node&rsquo;s token is 2. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -751,6 +803,10 @@
         <img loading="lazy" decoding="async" alt="Users E and F see event orderings that violate the precedence relationship." src="/media/dist-system-en/time/time-6.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Users E and F see event orderings that violate the precedence relationship. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -808,6 +864,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Understanding consistency model issues using a social media feed as an example </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>Let us view the social media feed as a large distributed system:</p>
@@ -843,6 +903,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="Event arrangement from a single user&rsquo;s perspective" src="/media/dist-system-en/consistency-model/wechat-2.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Event arrangement from a single user&rsquo;s perspective </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -890,6 +954,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Using rectangles to represent the complete execution flow of events </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>In the figure, there are the following types of operations:</p>
@@ -933,6 +1001,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Example of event rollback. In case 1, the subsequent read event reads an older value, and the event has rolled back. In cases 2 and 3, the subsequent read events do not read older values, and no event rollback occurs. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>In the three scenarios in the figure above, node A also performs 3 write operations, sequentially writing data 1, 2, and 3 to variable $x$. Node B performs 2 read operations. The prohibition of rollback means that when node B reads, it cannot read an older value than a previous read operation. For example, if it reads $x=2$, then the subsequent read operation cannot read $x=1$, because according to the write operation order on node A, the write operation $x=1$ is before $x=2$.</p>
@@ -974,6 +1046,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Sequential consistency example 1 </figcaption>
+    </div>
+    
 </figure>
 </p>
 <ul>
@@ -998,6 +1074,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Sequential consistency example 2 </figcaption>
+    </div>
+    
 </figure>
 </p>
 <ul>
@@ -1021,6 +1101,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="Failure to guarantee global consistency, violating the sequential consistency condition" src="/media/dist-system-en/consistency-model/consistency-model-sequential-3.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Failure to guarantee global consistency, violating the sequential consistency condition </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1065,6 +1149,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> An example that satisfies sequential consistency but does not satisfy linearizability </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>In the figure above, node C successively reads the three values 1, 3, and 2. To satisfy this order, the event ordering in the figure can only be: $(w(x,1), r(x) \Rightarrow 1, w(x,3), r(x) \Rightarrow 3, w(x,2), r(x) \Rightarrow 2)$.</p>
@@ -1101,6 +1189,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> An example that satisfies linearizability </figcaption>
+    </div>
+    
 </figure>
 </p>
 <hr>
@@ -1128,6 +1220,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="A ticket purchase scenario with high real-time requirements for data" src="/media/dist-system-en/consistency-model/consistency-model-6.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> A ticket purchase scenario with high real-time requirements for data </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1159,6 +1255,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> A scenario that violates causal consistency </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>The vector clock introduced earlier can be used to guarantee causal order, as shown below:</p>
@@ -1185,6 +1285,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="Using vector clocks to guarantee causal order" src="/media/dist-system-en/consistency-model/consistency-model-causal-1.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Using vector clocks to guarantee causal order </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1237,6 +1341,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Using parent message IDs to guarantee causal order </figcaption>
+    </div>
+    
 </figure>
 </p>
 <blockquote>
@@ -1262,6 +1370,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="The message order on each node only needs to satisfy that m1 is before m2 to guarantee the causal order of messages." src="/media/dist-system-en/consistency-model/consistency-model-causal-3.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> The message order on each node only needs to satisfy that m1 is before m2 to guarantee the causal order of messages. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1290,6 +1402,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="For social media comments, only causal consistency is required." src="/media/dist-system-en/consistency-model/casual-model.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> For social media comments, only causal consistency is required. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1360,6 +1476,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="Comparison and summary of consistency models." src="/media/dist-system-en/consistency-model/consistency-model-8.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Comparison and summary of consistency models. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1439,6 +1559,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> PACELC supplements the CAP theorem regarding latency handling. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p><strong>Shortcomings and Insights of the CAP Theorem</strong></p>
@@ -1473,6 +1597,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> E-commerce shopping should prioritize consistency. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>As shown below, when a courier picks up a package, in a poor network environment, the backend logistics platform cannot be reached. This can be considered as two network partitions being formed. In this case, availability is prioritized. The pickup data can be temporarily stored on the device, and the pickup is considered successful. When the network recovers, the data is synchronized to the logistics service.</p>
@@ -1495,6 +1623,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> The courier&rsquo;s device and the logistics platform form two partitions. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>The above are examples of making a choice between consistency and availability in the case of network partitioning. When there is no network partitioning, a choice must be made between service latency and consistency. As shown below, user A posts a new message on a social platform. This message needs to be synchronized to three different nodes. User B follows user A on the social platform, but when his request reaches node 3, user A&rsquo;s message has not yet been synchronized to this node. In this scenario, nodes are allowed to return old data to the client to prioritize service availability.</p>
@@ -1516,6 +1648,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="User B follows user A on social media. The user is allowed to read data that is not the latest." src="/media/dist-system-en/transaction/tx-cap-2.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> User B follows user A on social media. The user is allowed to read data that is not the latest. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1549,6 +1685,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> User C sees two out-of-order messages, violating consistent prefix. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>The key characteristics of consistent prefix are:</p>
@@ -1581,6 +1721,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="Legal and illegal prefixes for the set {W1, W2, W3}" src="/media/dist-system-en/consistency-model/Consistent-Prefix-1.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Legal and illegal prefixes for the set {W1, W2, W3} </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1621,6 +1765,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> User B&rsquo;s two successive read operations. After reading data the first time, the second read fails to read the data. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>We can see that the two key characteristics of monotonic reads are:</p>
@@ -1657,6 +1805,10 @@ $$<p>From the observer&rsquo;s perspective, there are $4! (= 4 \times 3 \times 2
         <img loading="lazy" decoding="async" alt="After user A successfully updates his profile on social media, he reads the old profile again when reading." src="/media/dist-system-en/consistency-model/Read-Your-Write.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> After user A successfully updates his profile on social media, he reads the old profile again when reading. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1946,6 +2098,10 @@ Write (&#34;season-runs&#34;, stat + score);
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Considering a write successful after writing to only one node, and reading data from only one node may return old data. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>From the above example, it can be seen that in a system composed of 3 nodes, when writing to 1 node successfully is considered successful, reading data from only 1 node may read old data. The reason is: under this data configuration, the node where the write is successful may not overlap with the node where the read is performed. Only by guaranteeing that the sets of nodes for reading and writing overlap can it be guaranteed that at least one node in the read data stores the latest data. In this example of 3 nodes, the following configuration of read-write nodes all meet the overlapping conditions: writing is considered successful only when 2 nodes succeed (W = 2); reading from 2 nodes is considered successful only when the data is retrieved (R = 2). Under this condition restriction, there will definitely be overlapping between the write and read nodes.</p>
@@ -1967,6 +2123,10 @@ Write (&#34;season-runs&#34;, stat + score);
         <img loading="lazy" decoding="async" alt="Considering a write successful after writing to only one node, but needing to read data from 2 nodes to read the latest value." src="/media/dist-system-en/replication/rep-quorum-2.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Considering a write successful after writing to only one node, but needing to read data from 2 nodes to read the latest value. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -1994,6 +2154,10 @@ Write (&#34;season-runs&#34;, stat + score);
         <img loading="lazy" decoding="async" alt="The read and write quorum sets must have an intersection to read the latest value." src="/media/dist-system-en/replication/rep-quorum-3.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> The read and write quorum sets must have an intersection to read the latest value. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -2033,6 +2197,10 @@ Write (&#34;season-runs&#34;, stat + score);
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> In leaderless replication, different clients concurrently modify the same data. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <p>The simplest strategy for resolving concurrent write conflicts is <em>last-write-wins (LWW)</em>. This strategy attaches a timestamp precise to microseconds or nanoseconds to each write. When a conflict occurs, the data with the newest timestamp wins. However, this strategy heavily relies on clock synchronization across all nodes. If the clock is inaccurate, it may lead to new data being overwritten by old data.</p>
@@ -2068,6 +2236,10 @@ Write (&#34;season-runs&#34;, stat + score);
     </div>
 
     
+    <div class="caption-container">
+        <figcaption> Resolving conflicts through data merging using vector clocks. </figcaption>
+    </div>
+    
 </figure>
 </p>
 <h3 class="heading" id="cluster-membership-management">
@@ -2097,6 +2269,10 @@ Write (&#34;season-runs&#34;, stat + score);
         <img loading="lazy" decoding="async" alt="Nodes perceive other nodes in the cluster through gossip." src="/media/dist-system-en/partition/rep-dynamo-6.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Nodes perceive other nodes in the cluster through gossip. </figcaption>
+    </div>
     
 </figure>
 </p>
@@ -2148,6 +2324,10 @@ Write (&#34;season-runs&#34;, stat + score);
         <img loading="lazy" decoding="async" alt="Example of a Merkle tree." src="/media/dist-system-en/partition/rep-dynamo-5.png" >
     </div>
 
+    
+    <div class="caption-container">
+        <figcaption> Example of a Merkle tree. </figcaption>
+    </div>
     
 </figure>
 </p>
